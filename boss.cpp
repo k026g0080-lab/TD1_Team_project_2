@@ -39,8 +39,7 @@ namespace {
 			if (x1 < minX || x1 > maxX) {
 				return false;
 			}
-		}
-		else {
+		} else {
 			float invDx = 1.0f / dx;
 			float t1 = (minX - x1) * invDx;
 			float t2 = (maxX - x1) * invDx;
@@ -58,8 +57,7 @@ namespace {
 			if (y1 < minY || y1 > maxY) {
 				return false;
 			}
-		}
-		else {
+		} else {
 			float invDy = 1.0f / dy;
 			float t1 = (minY - y1) * invDy;
 			float t2 = (maxY - y1) * invDy;
@@ -203,8 +201,7 @@ bool Boss::ResolveMapCollisionX(float& boxX, float& boxY, float boxW, float boxH
 						boxX = candidateX;
 					}
 					hit = true;
-				}
-				else if (velX < 0.0f) {
+				} else if (velX < 0.0f) {
 					float candidateX = tileRight;
 					if (candidateX > boxX) {
 						boxX = candidateX;
@@ -260,8 +257,7 @@ bool Boss::ResolveMapCollisionY(float& boxX, float& boxY, float boxW, float boxH
 						boxY = candidateY;
 					}
 					hit = true;
-				}
-				else if (velY < 0.0f) {
+				} else if (velY < 0.0f) {
 					float candidateY = tileBottom;
 					if (candidateY > boxY) {
 						boxY = candidateY;
@@ -372,8 +368,7 @@ void Boss::Update(Player& player, const Map& map) {
 		if (y_ < 100.0f) {
 			y_ = 100.0f;
 			speedY_ = std::abs(speedY_);
-		}
-		else if (y_ + height_ > 900.0f) {
+		} else if (y_ + height_ > 900.0f) {
 			y_ = 900.0f - height_;
 			speedY_ = -std::abs(speedY_);
 		}
@@ -405,7 +400,7 @@ void Boss::Update(Player& player, const Map& map) {
 		if (CheckBoxToBox(
 			beamX, beamY, beamW, beamH,
 			player.GetX(), player.GetY(), player.GetWidth(), player.GetHeight())) {
-			// プレイヤー被弾時の処理が必要ならここに記述
+			player.OnHit();
 		}
 	}
 
@@ -491,14 +486,11 @@ void Boss::Update(Player& player, const Map& map) {
 
 			if (dir == 0) {
 				px = zoneLeft - pw;
-			}
-			else if (dir == 1) {
+			} else if (dir == 1) {
 				px = zoneRight;
-			}
-			else if (dir == 2) {
+			} else if (dir == 2) {
 				py = zoneTop - ph;
-			}
-			else if (dir == 3) {
+			} else if (dir == 3) {
 				py = zoneBottom;
 			}
 
@@ -563,6 +555,7 @@ void Boss::Update(Player& player, const Map& map) {
 			bullet.x - bullet.radius < playerRight &&
 			bullet.y + bullet.radius > playerTop &&
 			bullet.y - bullet.radius < playerBottom) {
+			player.OnHit();
 			bullet.isActive = false;
 		}
 	}
@@ -613,8 +606,7 @@ void Boss::Update(Player& player, const Map& map) {
 
 		weakPrevX_ = weakX_;
 		weakPrevY_ = weakY_;
-	}
-	else {
+	} else {
 		barrierTimer_ = 0;
 	}
 
@@ -652,8 +644,7 @@ void Boss::Update(Player& player, const Map& map) {
 					}
 					break;
 				}
-			}
-			else {
+			} else {
 				if (CheckSegmentToBox(seg.startX, seg.startY, seg.endX, seg.endY, beamRadius, x_, y_, width_, height_)) {
 					hp_ -= 1;
 					damageTimer_ = 2;

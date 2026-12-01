@@ -66,16 +66,19 @@ public:
     int maxReflections_ = 5;
     // player.h の public: の中に追加
 
-    // 座標・サイズ取得用ゲッター
+   // 座標・サイズ取得用ゲッター
     float GetX() const { return x_; }
     float GetY() const { return y_; }
     float GetWidth() const { return width_; }
     float GetHeight() const { return height_; }
 
-    
-   
-private:
+    // 被弾時（即ゲームオーバー）
+    void OnHit() { isDead_ = true; }
 
+    // 死亡したか
+    bool IsDead() const { return isDead_; }
+
+private:
     // プレイヤーの座標
     float x_ = 200.0f;
     float y_ = 500.0f;
@@ -86,6 +89,9 @@ private:
 
     // 移動速度
     float speed_ = 15.0f;
+
+    // 死亡フラグ
+    bool isDead_ = false;
 
     // ジャンプ・重力
     float velocityY_ = 0.0f;
@@ -105,5 +111,5 @@ private:
     int preMouseY_ = 0;
     float aimX_ = 960.0f;
     float aimY_ = 540.0f;
-    bool isMouseWarped_ = false; 
+    bool isMouseWarped_ = false;
 };
