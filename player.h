@@ -42,6 +42,9 @@ public:
     // 描画
     void Draw();
 
+    // マップ切り替え時に指定量だけ移動
+    void ShiftBy(float offsetX, float offsetY, const Map& map);
+
     // 弾の設定
     static const int kMaxBullets = 100;
 
@@ -72,8 +75,8 @@ public:
     float GetWidth() const { return width_; }
     float GetHeight() const { return height_; }
 
-    
-   
+
+
 private:
 
     // プレイヤーの座標
@@ -105,5 +108,5 @@ private:
     int preMouseY_ = 0;
     float aimX_ = 960.0f;
     float aimY_ = 540.0f;
-    bool isMouseWarped_ = false; 
+    bool isMouseWarped_ = false;
 };

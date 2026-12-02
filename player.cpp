@@ -33,6 +33,17 @@ void Player::Initialize() {
     beamTexture_ = Novice::LoadTexture("./NoviceResources/white1x1.png");
 }
 
+void Player::ShiftBy(float offsetX, float offsetY, const Map& map) {
+    x_ = std::clamp(x_ + offsetX, 0.0f, 1920.0f - width_);
+    y_ = std::clamp(y_ + offsetY, 0.0f, 1080.0f - height_);
+    velocityY_ = 0.0f;
+    isGround_ = false;
+
+    map.ResolveOverlap(x_, y_, width_, height_);
+    x_ = std::clamp(x_, 0.0f, 1920.0f - width_);
+    y_ = std::clamp(y_, 0.0f, 1080.0f - height_);
+}
+
 // 更新
 void Player::Update(
     const char* keys,
