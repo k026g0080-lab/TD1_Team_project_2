@@ -32,6 +32,14 @@ void Player::Initialize() {
 
 	isDead_ = false;
 
+	isDead_ = false;
+
+	// HPの初期化
+	hp_ = maxHp_;
+
+	// 無敵時間の初期化
+	invincibleTimer_ = 0;
+
 	beamTexture_ = Novice::LoadTexture("./NoviceResources/white1x1.png");
 }
 
@@ -46,7 +54,10 @@ void Player::Update(
 	int enemyCount
 ) {
 
-	
+	// 無敵時間を減らす
+	if (invincibleTimer_ > 0) {
+		invincibleTimer_--;
+	}
 
 	while (map.IsSolidWorld(x_ + width_ / 2.0f, y_ + height_ / 2.0f) && y_ > kMapChipSize * 2) {
 		y_ -= static_cast<float>(kMapChipSize);
@@ -407,15 +418,18 @@ void Player::Draw() {
 
 	
 	// プレイヤー本体
-	Novice::DrawBox(
-		static_cast<int>(x_),
-		static_cast<int>(y_),
-		static_cast<int>(width_),
-		static_cast<int>(height_),
-		0.0f,
-		RED,
-		kFillModeSolid
-	);
+	if (invincibleTimer_ == 0 || invincibleTimer_ % 10 < 5) {
+
+		Novice::DrawBox(
+			static_cast<int>(x_),
+			static_cast<int>(y_),
+			static_cast<int>(width_),
+			static_cast<int>(height_),
+			0.0f,
+			RED,
+			kFillModeSolid
+		);
+	}
 
 	
 	
@@ -481,4 +495,53 @@ void Player::Draw() {
 			);
 		}
 	}
+	// HPゲージの設定
+	int hpBarX = 50;
+	int hpBarY = 50;
+	int hpBarWidth = 300;
+	int hpBarHeight = 30;
+
+	// HPの残り割合
+	float hpRate =
+		static_cast<float>(hp_) / maxHp_;
+
+	// HPゲージの背景
+	Novice::DrawBox(
+		hpBarX,
+		hpBarY,
+		hpBarWidth,
+		hpBarHeight,
+		0.0f,
+		0x333333FF,
+		kFillModeSolid
+	);
+
+	// 残りHP
+	Novice::DrawBox(
+		hpBarX,
+		hpBarY,
+		static_cast<int>(hpBarWidth * hpRate),
+		hpBarHeight,
+		0.0f,
+		0x44DD44FF,
+		kFillModeSolid
+	);
+
+	// HPゲージの枠
+	Novice::DrawBox(
+		hpBarX,
+		hpBarY,
+		hpBarWidth,
+		hpBarHeight,
+		0.0f,
+		WHITE,
+		kFillModeWireFrame
+	);
+
+	// HPの数値
+	Novice::ScreenPrintf(
+		hpBarX,
+		hpBarY - 25,
+		"HP : %d / %d", hp_, maxHp_
+	);
 }

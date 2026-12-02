@@ -72,8 +72,26 @@ public:
     float GetWidth() const { return width_; }
     float GetHeight() const { return height_; }
 
-    // 被弾時（即ゲームオーバー）
-    void OnHit() { isDead_ = true; }
+    // 被弾時
+    void OnHit() {
+
+        // 無敵中、または死亡済みなら処理しない
+        if (invincibleTimer_ > 0 || isDead_) {
+            return;
+        }
+
+        // HPを減らす
+        hp_--;
+
+        // 無敵時間を設定
+        invincibleTimer_ = invincibleDuration_;
+
+        // HPが0になったら死亡
+        if (hp_ <= 0) {
+            hp_ = 0;
+            isDead_ = true;
+        }
+    }
 
     // 死亡したか
     bool IsDead() const { return isDead_; }
@@ -92,6 +110,14 @@ private:
 
     // 死亡フラグ
     bool isDead_ = false;
+
+    // HP
+    int maxHp_ = 5;
+    int hp_ = 5;
+
+    // 無敵時間
+    int invincibleTimer_ = 0;
+    int invincibleDuration_ = 60;
 
     // ジャンプ・重力
     float velocityY_ = 0.0f;
