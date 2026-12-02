@@ -197,7 +197,8 @@ void Enemy::Update(Player& player) {
 
 		Bullet& bullet = player.bullets_[i];
 
-		if (!bullet.isActive) {
+		// 発射した瞬間だけ判定
+		if (!bullet.isActive || !bullet.isNewShot) {
 			continue;
 		}
 
@@ -210,18 +211,25 @@ void Enemy::Update(Player& player) {
 				)
 			));
 
+		// 前の線分が当たっていたか
+		bool wasHit = false;
+
 		for (int j = 0; j < count; j++) {
 
 			BeamSegment& seg = bullet.segments[j];
 
-			if (CheckBeamCollision(
+			// 線分との当たり判定
+			bool isHit = CheckBeamCollision(
 				seg.startX,
 				seg.startY,
 				seg.endX,
 				seg.endY
-			)) {
+			);
 
-				hp_--;
+			// 新しく接触した場合だけダメージ
+			if (isHit && !wasHit) {
+
+				hp_ -= player.beamDamage_;
 				damageTimer_ = 4;
 
 				if (hp_ <= 0) {
@@ -232,11 +240,13 @@ void Enemy::Update(Player& player) {
 					for (int k = 0; k < kMaxBullets; k++) {
 						bullets_[k].isActive = false;
 					}
-				}
 
-				// 1回のビームにつき1ダメージ
-				break;
+					break;
+				}
 			}
+
+			// 今回の当たり判定を記録
+			wasHit = isHit;
 		}
 
 		if (!isAlive_) {

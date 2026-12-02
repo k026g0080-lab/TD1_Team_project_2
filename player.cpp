@@ -54,6 +54,11 @@ void Player::Update(
 	int enemyCount
 ) {
 
+	// 発射フラグをリセット
+	for (int i = 0; i < kMaxBullets; i++) {
+		bullets_[i].isNewShot = false;
+	}
+
 	// 無敵時間を減らす
 	if (invincibleTimer_ > 0) {
 		invincibleTimer_--;
@@ -256,6 +261,9 @@ void Player::Update(
 				bullet.segmentCount = 0;
 				bullet.timer = beamDuration_;
 				bullet.isActive = true;
+
+				// 発射した瞬間だけtrue
+				bullet.isNewShot = true;
 
 				float currentX = centerX;
 				float currentY = centerY;

@@ -23,6 +23,9 @@ struct Bullet {
     // 表示時間
     int timer;
 
+    // 発射したフレームかどうか
+    bool isNewShot = false;
+
     bool isActive;
 };
 class Player {
@@ -55,6 +58,9 @@ public:
 
     // ビームの表示時間
     int beamDuration_ = 8;
+
+    // ビーム1ヒットあたりの攻撃力
+    int beamDamage_ = 7;
 
     // 連射間隔
     int shotInterval_ = 15;

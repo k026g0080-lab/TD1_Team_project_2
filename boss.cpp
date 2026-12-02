@@ -611,51 +611,107 @@ void Boss::Update(Player& player, const Map& map) {
 	}
 
 	// 4. プレイヤーのビームとの当たり判定
-	// ★ 接近制限エリアは通過し、ボス本体または孤立弱点に直接ヒットする
 	const float beamRadius = 10.0f;
+
 	for (int i = 0; i < Player::kMaxBullets; i++) {
+
 		Bullet& bullet = player.bullets_[i];
-		if (!bullet.isActive) {
+
+		// 発射した瞬間だけ判定
+		if (!bullet.isActive || !bullet.isNewShot) {
 			continue;
 		}
 
 		int segCount = bullet.segmentCount;
+
 		if (segCount <= 0) {
 			continue;
 		}
-		int maxSegs = static_cast<int>(sizeof(bullet.segments) / sizeof(bullet.segments[0]));
+
+		int maxSegs = static_cast<int>(
+			sizeof(bullet.segments) / sizeof(bullet.segments[0])
+			);
+
 		if (segCount > maxSegs) {
 			segCount = maxSegs;
 		}
 
+		// 前の線分の当たり判定
+		bool wasBodyHit = false;
+		bool wasWeakHit = false;
+
+		// 発射判定開始時のバリア状態
+		bool barrierAtShot = hasBarrier_;
+
 		for (int j = 0; j < segCount; j++) {
+
 			const BeamSegment& seg = bullet.segments[j];
 
-			if (hasBarrier_) {
-				if (weakHitCooldown_ <= 0 &&
-					CheckSegmentToBox(seg.startX, seg.startY, seg.endX, seg.endY, beamRadius, weakX_, weakY_, weakWidth_, weakHeight_)) {
-					weakHp_ -= 1;
+			// バリア展開中
+			if (barrierAtShot) {
+
+				bool isHit = CheckSegmentToBox(
+					seg.startX,
+					seg.startY,
+					seg.endX,
+					seg.endY,
+					beamRadius,
+					weakX_,
+					weakY_,
+					weakWidth_,
+					weakHeight_
+				);
+
+				// 弱点へのダメージ
+				if (isHit && !wasWeakHit) {
+
+					weakHp_ -= player.beamDamage_;
 					weakHitFlashTimer_ = 4;
-					weakHitCooldown_ = 4;
 
 					if (weakHp_ <= 0) {
 						weakHp_ = 0;
 						hasBarrier_ = false;
+						break;
 					}
-					break;
 				}
-			} else {
-				if (CheckSegmentToBox(seg.startX, seg.startY, seg.endX, seg.endY, beamRadius, x_, y_, width_, height_)) {
-					hp_ -= 1;
+
+				wasWeakHit = isHit;
+
+			}
+			else {
+
+				// ボス本体との当たり判定
+				bool isHit = CheckSegmentToBox(
+					seg.startX,
+					seg.startY,
+					seg.endX,
+					seg.endY,
+					beamRadius,
+					x_,
+					y_,
+					width_,
+					height_
+				);
+
+				// ボス本体へのダメージ
+				if (isHit && !wasBodyHit) {
+
+					hp_ -= player.beamDamage_;
 					damageTimer_ = 2;
 
 					if (hp_ <= 0) {
 						hp_ = 0;
 						isAlive_ = false;
+						break;
 					}
-					break;
 				}
+
+				wasBodyHit = isHit;
 			}
+		}
+
+		if (!isAlive_) {
+			break;
 		}
 	}
 
