@@ -6,9 +6,11 @@ class Boss {
 public:
 	// 初期化
 	void Initialize();
-
 	// 更新（マップの当たり判定・プレイヤー接近制限・HP割合別行動・弱点ギミック・ビーム当たり判定を行う）
 	void Update(Player& player, Map& map);
+	// 更新（マップの当たり判定・プレイヤー接近制限・追尾弾・ビーム当たり判定を行う）
+	void Update(Player& player, const Map& map);
+
 
 	// 描画
 	void Draw();

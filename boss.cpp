@@ -39,8 +39,7 @@ namespace {
 			if (x1 < minX || x1 > maxX) {
 				return false;
 			}
-		}
-		else {
+		} else {
 			float invDx = 1.0f / dx;
 			float t1 = (minX - x1) * invDx;
 			float t2 = (maxX - x1) * invDx;
@@ -58,8 +57,7 @@ namespace {
 			if (y1 < minY || y1 > maxY) {
 				return false;
 			}
-		}
-		else {
+		} else {
 			float invDy = 1.0f / dy;
 			float t1 = (minY - y1) * invDy;
 			float t2 = (maxY - y1) * invDy;
@@ -386,8 +384,7 @@ bool Boss::ResolveMapCollisionX(float& boxX, float& boxY, float boxW, float boxH
 						boxX = candidateX;
 					}
 					hit = true;
-				}
-				else if (velX < 0.0f) {
+				} else if (velX < 0.0f) {
 					float candidateX = tileRight;
 					if (candidateX > boxX) {
 						boxX = candidateX;
@@ -443,8 +440,7 @@ bool Boss::ResolveMapCollisionY(float& boxX, float& boxY, float boxW, float boxH
 						boxY = candidateY;
 					}
 					hit = true;
-				}
-				else if (velY < 0.0f) {
+				} else if (velY < 0.0f) {
 					float candidateY = tileBottom;
 					if (candidateY > boxY) {
 						boxY = candidateY;
@@ -556,11 +552,23 @@ void Boss::Update(Player& player, Map& map) {
 			speedY_ *= -1.0f;
 		}
 
+
 		if (y_ < 100.0f) {
 			y_ = 100.0f;
 			speedY_ = std::abs(speedY_);
 		}
 		else if (y_ + height_ > 900.0f) {
+
+		y_ += speedY_;
+		if (hasValidMap && ResolveMapCollisionY(x_, y_, width_, height_, speedY_, map)) {
+			speedY_ *= -1.0f;
+		}
+
+		if (y_ < 100.0f) {
+			y_ = 100.0f;
+			speedY_ = std::abs(speedY_);
+		} else if (y_ + height_ > 900.0f) {
+
 			y_ = 900.0f - height_;
 			speedY_ = -std::abs(speedY_);
 		}
@@ -591,7 +599,7 @@ void Boss::Update(Player& player, Map& map) {
 		if (CheckBoxToBox(
 			beamX, beamY, beamW, beamH,
 			player.GetX(), player.GetY(), player.GetWidth(), player.GetHeight())) {
-			// プレイヤー被弾時の処理が必要ならここに記述
+			player.OnHit();
 		}
 
 		shootTimer_--;
@@ -640,7 +648,12 @@ void Boss::Update(Player& player, Map& map) {
 		break;
 	}
 
+
 	// プレイヤーがボスのそばに行けないように接近制限エリアから押し戻す
+
+	// ★ プレイヤーがボスのそばに行けないように接近制限エリアから押し戻す
+	// （プレイヤーのビーム攻撃は制限エリアを通過してボス・弱点に当たる）
+
 	{
 		float px = player.GetX();
 		float py = player.GetY();
@@ -674,10 +687,21 @@ void Boss::Update(Player& player, Map& map) {
 				dir = 3;
 			}
 
+
 			if (dir == 0) px = zoneLeft - pw;
 			else if (dir == 1) px = zoneRight;
 			else if (dir == 2) py = zoneTop - ph;
 			else if (dir == 3) py = zoneBottom;
+
+			if (dir == 0) {
+				px = zoneLeft - pw;
+			} else if (dir == 1) {
+				px = zoneRight;
+			} else if (dir == 2) {
+				py = zoneTop - ph;
+			} else if (dir == 3) {
+				py = zoneBottom;
+			}
 
 			(void)px;
 			(void)py;
@@ -738,6 +762,7 @@ void Boss::Update(Player& player, Map& map) {
 			bullet.x - bullet.radius < playerRight &&
 			bullet.y + bullet.radius > playerTop &&
 			bullet.y - bullet.radius < playerBottom) {
+			player.OnHit();
 			bullet.isActive = false;
 		}
 	}
@@ -771,29 +796,51 @@ void Boss::Update(Player& player, Map& map) {
 		if (hasValidMap) {
 			SyncWeaknessesFromMap(map);
 		}
+
 	}
 	else {
+
+		weakPrevX_ = weakX_;
+		weakPrevY_ = weakY_;
+	} else {
 		barrierTimer_ = 0;
 	}
 
 	// 4. プレイヤーのビームとの当たり判定
 	const float beamRadius = 10.0f;
+
 	for (int i = 0; i < Player::kMaxBullets; i++) {
+
 		Bullet& bullet = player.bullets_[i];
-		if (!bullet.isActive) {
+
+		// 発射した瞬間だけ判定
+		if (!bullet.isActive || !bullet.isNewShot) {
 			continue;
 		}
 
 		int segCount = bullet.segmentCount;
+
 		if (segCount <= 0) {
 			continue;
 		}
-		int maxSegs = static_cast<int>(sizeof(bullet.segments) / sizeof(bullet.segments[0]));
+
+		int maxSegs = static_cast<int>(
+			sizeof(bullet.segments) / sizeof(bullet.segments[0])
+			);
+
 		if (segCount > maxSegs) {
 			segCount = maxSegs;
 		}
 
+		// 前の線分の当たり判定
+		bool wasBodyHit = false;
+		bool wasWeakHit = false;
+
+		// 発射判定開始時のバリア状態
+		bool barrierAtShot = hasBarrier_;
+
 		for (int j = 0; j < segCount; j++) {
+
 			const BeamSegment& seg = bullet.segments[j];
 
 			if (hasBarrier_) {
@@ -835,21 +882,72 @@ void Boss::Update(Player& player, Map& map) {
 				}
 				if (hitAnySpot) {
 					break;
+			// バリア展開中
+			if (barrierAtShot) {
+
+				bool isHit = CheckSegmentToBox(
+					seg.startX,
+					seg.startY,
+					seg.endX,
+					seg.endY,
+					beamRadius,
+					weakX_,
+					weakY_,
+					weakWidth_,
+					weakHeight_
+				);
+
+				// 弱点へのダメージ
+				if (isHit && !wasWeakHit) {
+
+					weakHp_ -= player.beamDamage_;
+					weakHitFlashTimer_ = 4;
+
+					if (weakHp_ <= 0) {
+						weakHp_ = 0;
+						hasBarrier_ = false;
+						break;
+					}
 				}
+
+				wasWeakHit = isHit;
+
 			}
 			else {
-				if (CheckSegmentToBox(seg.startX, seg.startY, seg.endX, seg.endY, beamRadius, x_, y_, width_, height_)) {
-					hp_ -= 1;
+
+				// ボス本体との当たり判定
+				bool isHit = CheckSegmentToBox(
+					seg.startX,
+					seg.startY,
+					seg.endX,
+					seg.endY,
+					beamRadius,
+					x_,
+					y_,
+					width_,
+					height_
+				);
+
+				// ボス本体へのダメージ
+				if (isHit && !wasBodyHit) {
+
+					hp_ -= player.beamDamage_;
 					damageTimer_ = 2;
 					UpdateBehaviorByHp();
 
 					if (hp_ <= 0) {
 						hp_ = 0;
 						isAlive_ = false;
+						break;
 					}
-					break;
 				}
+
+				wasBodyHit = isHit;
 			}
+		}
+
+		if (!isAlive_) {
+			break;
 		}
 	}
 
@@ -933,6 +1031,7 @@ void Boss::Draw() {
 		kFillModeSolid
 	);
 
+	// プレイヤー接近制限ライン（攻撃は通過する境界線の目安）
 	Novice::DrawBox(
 		static_cast<int>(x_ - keepOutMarginX_),
 		static_cast<int>(y_ - keepOutMarginY_),
@@ -943,7 +1042,9 @@ void Boss::Draw() {
 		kFillModeWireFrame
 	);
 
+
 	// マップの全 '2' に配置された弱点＆バリア描画
+	// バリアと孤立弱点の描画
 	if (hasBarrier_) {
 		const float pad = barrierPadding_ + static_cast<float>(barrierPhase_ - 1) * 6.0f;
 		unsigned int outerBarrierColor = 0x00FFFFFF;

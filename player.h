@@ -23,6 +23,9 @@ struct Bullet {
     // 表示時間
     int timer;
 
+    // 発射したフレームかどうか
+    bool isNewShot = false;
+
     bool isActive;
 };
 class Player {
@@ -59,6 +62,9 @@ public:
     // ビームの表示時間
     int beamDuration_ = 8;
 
+    // ビーム1ヒットあたりの攻撃力
+    int beamDamage_ = 7;
+
     // 連射間隔
     int shotInterval_ = 15;
 
@@ -69,7 +75,7 @@ public:
     int maxReflections_ = 5;
     // player.h の public: の中に追加
 
-    // 座標・サイズ取得用ゲッター
+   // 座標・サイズ取得用ゲッター
     float GetX() const { return x_; }
     float GetY() const { return y_; }
     float GetWidth() const { return width_; }
@@ -78,7 +84,31 @@ public:
 
 
 private:
+    // 被弾時
+    void OnHit() {
 
+        // 無敵中、または死亡済みなら処理しない
+        if (invincibleTimer_ > 0 || isDead_) {
+            return;
+        }
+
+        // HPを減らす
+        hp_--;
+
+        // 無敵時間を設定
+        invincibleTimer_ = invincibleDuration_;
+
+        // HPが0になったら死亡
+        if (hp_ <= 0) {
+            hp_ = 0;
+            isDead_ = true;
+        }
+    }
+
+    // 死亡したか
+    bool IsDead() const { return isDead_; }
+
+private:
     // プレイヤーの座標
     float x_ = 200.0f;
     float y_ = 500.0f;
@@ -89,6 +119,17 @@ private:
 
     // 移動速度
     float speed_ = 15.0f;
+
+    // 死亡フラグ
+    bool isDead_ = false;
+
+    // HP
+    int maxHp_ = 5;
+    int hp_ = 5;
+
+    // 無敵時間
+    int invincibleTimer_ = 0;
+    int invincibleDuration_ = 60;
 
     // ジャンプ・重力
     float velocityY_ = 0.0f;
