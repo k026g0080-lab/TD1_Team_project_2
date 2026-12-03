@@ -34,7 +34,6 @@ namespace {
 
 // 初期化
 void Enemy::Initialize(float x, float y) {
-
 	x_ = x;
 	y_ = y;
 
@@ -56,7 +55,6 @@ bool Enemy::CheckBeamCollision(
 	float x2,
 	float y2
 ) const {
-
 	float minX = x_ - 10.0f;
 	float maxX = x_ + width_ + 10.0f;
 
@@ -162,8 +160,6 @@ void Enemy::CancelBulletsByBeam(const Player& player, float beamHalfWidth) {
 
 // 更新
 void Enemy::Update(Player& player) {
-
-	// 敵本体が倒れた後も残っている弾をビームで相殺できるようにする
 	CancelBulletsByBeam(player, 6.0f);
 
 	if (!isAlive_) {
@@ -177,30 +173,19 @@ void Enemy::Update(Player& player) {
 	// --------------------------------
 	// プレイヤーへの攻撃
 	// --------------------------------
-
 	shootTimer_--;
 
 	if (shootTimer_ <= 0) {
-
 		for (int i = 0; i < kMaxBullets; i++) {
-
 			if (!bullets_[i].isActive) {
-
-				// 敵の中心
 				float startX = x_ + width_ / 2.0f;
 				float startY = y_ + height_ / 2.0f;
 
-				// プレイヤーの中心
-				float playerX =
-					player.GetX() + player.GetWidth() / 2.0f;
+				float playerX = player.GetX() + player.GetWidth() / 2.0f;
+				float playerY = player.GetY() + player.GetHeight() / 2.0f;
 
-				float playerY =
-					player.GetY() + player.GetHeight() / 2.0f;
-
-				// 発射方向
 				float dx = playerX - startX;
 				float dy = playerY - startY;
-
 				float length = std::sqrt(dx * dx + dy * dy);
 
 				if (length > 0.0f) {
@@ -208,16 +193,12 @@ void Enemy::Update(Player& player) {
 					dy /= length;
 				}
 
-				// 弾の設定
 				bullets_[i].x = startX;
 				bullets_[i].y = startY;
-
 				bullets_[i].velocityX = dx * bulletSpeed_;
 				bullets_[i].velocityY = dy * bulletSpeed_;
-
 				bullets_[i].radius = bulletRadius_;
 				bullets_[i].isActive = true;
-
 				break;
 			}
 		}
@@ -228,11 +209,8 @@ void Enemy::Update(Player& player) {
 	// --------------------------------
 	// 敵の弾の更新
 	// --------------------------------
-
 	for (int i = 0; i < kMaxBullets; i++) {
-
 		EnemyBullet& bullet = bullets_[i];
-
 		if (!bullet.isActive) {
 			continue;
 		}
@@ -240,20 +218,16 @@ void Enemy::Update(Player& player) {
 		bullet.x += bullet.velocityX;
 		bullet.y += bullet.velocityY;
 
-		// 画面外なら消す
 		if (bullet.x < -100.0f ||
 			bullet.x > 2020.0f ||
 			bullet.y < -100.0f ||
 			bullet.y > 1180.0f) {
-
 			bullet.isActive = false;
 			continue;
 		}
 
-		// プレイヤーとの当たり判定
 		float playerLeft = player.GetX();
 		float playerRight = player.GetX() + player.GetWidth();
-
 		float playerTop = player.GetY();
 		float playerBottom = player.GetY() + player.GetHeight();
 
@@ -261,10 +235,7 @@ void Enemy::Update(Player& player) {
 			bullet.x - bullet.radius < playerRight &&
 			bullet.y + bullet.radius > playerTop &&
 			bullet.y - bullet.radius < playerBottom) {
-
-			// プレイヤーに当たった
-			// プレイヤーのHP・ダメージ処理をここに追加
-
+			player.OnHit();
 			bullet.isActive = false;
 		}
 	}
@@ -272,17 +243,13 @@ void Enemy::Update(Player& player) {
 	// --------------------------------
 	// プレイヤーのビームとの当たり判定
 	// --------------------------------
-
 	for (int i = 0; i < Player::kMaxBullets; i++) {
-
 		Bullet& bullet = player.bullets_[i];
-
-		if (!bullet.isActive) {
+		if (!bullet.isActive || !bullet.isNewShot) {
 			continue;
 		}
 
 		int count = bullet.segmentCount;
-
 		count = (std::max)(0, (std::min)(
 			count,
 			static_cast<int>(
@@ -290,33 +257,34 @@ void Enemy::Update(Player& player) {
 				)
 			));
 
-		for (int j = 0; j < count; j++) {
+		bool wasHit = false;
 
+		for (int j = 0; j < count; j++) {
 			BeamSegment& seg = bullet.segments[j];
 
-			if (CheckBeamCollision(
+			bool isHit = CheckBeamCollision(
 				seg.startX,
 				seg.startY,
 				seg.endX,
 				seg.endY
-			)) {
+			);
 
-				hp_--;
+			if (isHit && !wasHit) {
+				hp_ -= player.beamDamage_;
 				damageTimer_ = 4;
 
 				if (hp_ <= 0) {
 					hp_ = 0;
 					isAlive_ = false;
 
-					// 敵が倒れたら弾も消す
 					for (int k = 0; k < kMaxBullets; k++) {
 						bullets_[k].isActive = false;
 					}
+					break;
 				}
-
-				// 1回のビームにつき1ダメージ
-				break;
 			}
+
+			wasHit = isHit;
 		}
 
 		if (!isAlive_) {
@@ -327,14 +295,11 @@ void Enemy::Update(Player& player) {
 
 // 描画
 void Enemy::Draw() {
-
 	if (!isAlive_) {
 		return;
 	}
 
-	// 敵本体
-	unsigned int color =
-		(damageTimer_ > 0) ? WHITE : 0xFF8800FF;
+	unsigned int color = (damageTimer_ > 0) ? WHITE : 0xFF8800FF;
 
 	Novice::DrawBox(
 		static_cast<int>(x_),
@@ -346,11 +311,9 @@ void Enemy::Draw() {
 		kFillModeSolid
 	);
 
-	// 敵の中心
 	int centerX = static_cast<int>(x_ + width_ / 2.0f);
 	int centerY = static_cast<int>(y_ + height_ / 2.0f);
 
-	// 中心のコア
 	Novice::DrawEllipse(
 		centerX,
 		centerY,
@@ -361,7 +324,6 @@ void Enemy::Draw() {
 		kFillModeSolid
 	);
 
-	// HPバー
 	int barWidth = static_cast<int>(width_);
 	int barHeight = 6;
 
@@ -389,11 +351,8 @@ void Enemy::Draw() {
 		kFillModeSolid
 	);
 
-	// 敵の弾
 	for (int i = 0; i < kMaxBullets; i++) {
-
 		const EnemyBullet& bullet = bullets_[i];
-
 		if (!bullet.isActive) {
 			continue;
 		}

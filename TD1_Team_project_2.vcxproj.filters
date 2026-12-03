@@ -32,6 +32,9 @@
     <ClCompile Include="enemy.cpp">
       <Filter>KamataEngine</Filter>
     </ClCompile>
+    <ClCompile Include="screen.cpp">
+      <Filter>KamataEngine</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="C:\KamataEngine\DirectXGame\audio\Audio.h">
@@ -119,5 +122,6 @@
     <ClInclude Include="boss.h" />
     <ClInclude Include="player.h" />
     <ClInclude Include="enemy.h" />
+    <ClInclude Include="screen.h" />
   </ItemGroup>
 </Project>

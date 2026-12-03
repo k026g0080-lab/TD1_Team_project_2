@@ -4,7 +4,6 @@
 
 class Enemy {
 public:
-
 	void Initialize(float x, float y);
 
 	void Update(Player& player);
@@ -28,7 +27,6 @@ public:
 	void CancelBulletsByBeam(const Player& player, float beamHalfWidth = 6.0f);
 
 private:
-
 	// 敵の位置とサイズ
 	float x_ = 0.0f;
 	float y_ = 0.0f;
