@@ -847,6 +847,13 @@ void Boss::Update(Player& player, Map& map) {
 
 	const bool hasValidMap = IsValidMapConfig();
 
+
+	// マップが切り替わったら棘・爆弾を消す（プレイヤーがワープするため）
+	if (map.GetShiftCount() != lastShiftCount_) {
+		lastShiftCount_ = map.GetShiftCount();
+		ClearHazards();
+	}
+
 	stateTimer_--;
 
 	switch (state_) {
@@ -921,6 +928,25 @@ void Boss::Update(Player& player, Map& map) {
 			stateTimer_ = normalDuration_;
 		}
 		break;
+	}
+
+	// プレイヤーがボスのそばに行けないように接近制限エリアから押し戻す
+	{
+		float px = player.GetX();
+		float py = player.GetY();
+		float pw = player.GetWidth();
+		float ph = player.GetHeight();
+
+		float zoneLeft = x_ - keepOutMarginX_;
+		float zoneRight = x_ + width_ + keepOutMarginX_;
+		float zoneTop = y_ - keepOutMarginY_;
+		float zoneBottom = y_ + height_ + keepOutMarginY_;
+
+		if (CheckBoxToBox(px, py, pw, ph, zoneLeft, zoneTop, zoneRight - zoneLeft, zoneBottom - zoneTop)) {
+			float overlapLeft = (px + pw) - zoneLeft;
+			float overlapRight = zoneRight - px;
+			float overlapTop = (py + ph) - zoneTop;
+			float overlapBottom = zoneBottom - py;
 
 	case State::Stun:
 		if (stunTimer_ > 0) {
@@ -1311,4 +1337,567 @@ void Boss::Draw() {
 	Novice::DrawLine(t25X, barY - 4, t25X, barY + barHeight + 4, 0xFF4444);
 
 	Novice::ScreenPrintf(barX, barY + barHeight + 8, "BOSS PHASE: %d (HP %d / %d)", hpPhase_ + 1, hp_, maxHp_);
+}
+// ============================================================
+// ここから攻撃パターン
+// ============================================================
+
+// 棘・爆弾・爆発をすべて消す
+void Boss::ClearHazards() {
+	for (int i = 0; i < kMaxSpikes; i++) {
+		spikes_[i].isActive = false;
+	}
+	for (int i = 0; i < kMaxBombs; i++) {
+		bombs_[i].isActive = false;
+	}
+	for (int i = 0; i < kMaxExplosions; i++) {
+		explosions_[i].isActive = false;
+	}
+	spikeRemaining_ = 0;
+	spikeSpawnTimer_ = 0;
+	repeatPending_ = 0;
+}
+
+// 次の攻撃を選んで開始する
+void Boss::BeginNextAttack(Player& player) {
+	AttackType candidates[4];
+	int n = 0;
+	candidates[n++] = AttackType::Bullets;
+	candidates[n++] = AttackType::Beam;
+	candidates[n++] = AttackType::Spikes;
+	if (hpPhase_ >= 2) {
+		candidates[n++] = AttackType::Bombs; // HP50%以降
+	}
+
+	// 同じ攻撃が連続しないようにする
+	int index = std::rand() % n;
+	if (n > 1 && candidates[index] == lastAttackType_) {
+		index = (index + 1) % n;
+	}
+	attackType_ = candidates[index];
+	lastAttackType_ = attackType_;
+
+	switch (attackType_) {
+	case AttackType::Bullets:
+		state_ = State::Attack;
+		stateTimer_ = attackDuration_;
+		shootTimer_ = 0;
+		repeatPending_ = 0;
+		break;
+
+	case AttackType::Beam:
+		state_ = State::Charge; // 予兆 → Attack でビーム発射
+		stateTimer_ = chargeDuration_;
+		targetX_ = player.GetX() + player.GetWidth() / 2.0f;
+		targetY_ = player.GetY() + player.GetHeight() / 2.0f;
+		beamIsSweep_ = (hpPhase_ >= 3);          // HP25%以下は斜めから掃射
+		sweepFromAbove_ = (std::rand() % 2) == 0; // 斜め上から or 斜め下から
+		break;
+
+	case AttackType::Spikes:
+		state_ = State::Attack;
+		stateTimer_ = 1000000; // 生やし終わるまで UpdateSpikeAttack が管理する
+		spikeRemaining_ = kSpikeWaveCount[hpPhase_];
+		spikeSpawnTimer_ = 0;
+		break;
+
+	case AttackType::Bombs:
+		LaunchBombs(player);
+		state_ = State::Cooldown;
+		stateTimer_ = cooldownDuration_ + 60;
+		break;
+	}
+}
+
+// ---------------- 弾の連射 ----------------
+
+// 弾を1回分（burstCountPerShot_ 方向）発射する
+void Boss::FireBulletVolley(const Player& player) {
+	float startX = x_;
+	float startY = y_ + height_ / 2.0f;
+
+	float playerX = player.GetX() + player.GetWidth() / 2.0f;
+	float playerY = player.GetY() + player.GetHeight() / 2.0f;
+
+	float baseAngle = std::atan2(playerY - startY, playerX - startX);
+	int count = (std::max)(1, (std::min)(burstCountPerShot_, 3));
+
+	for (int k = 0; k < count; k++) {
+		float offset = (static_cast<float>(k) - static_cast<float>(count - 1) * 0.5f) * kBulletSpread;
+		float angle = baseAngle + offset;
+
+		for (int i = 0; i < kMaxHomingBullets; i++) {
+			if (!bullets_[i].isActive) {
+				bullets_[i].x = startX;
+				bullets_[i].y = startY;
+				bullets_[i].velocityX = std::cos(angle) * bulletSpeed_;
+				bullets_[i].velocityY = std::sin(angle) * bulletSpeed_;
+				bullets_[i].radius = bulletRadius_;
+				bullets_[i].life = kBulletLifeFrames;
+				bullets_[i].isActive = true;
+				break;
+			}
+		}
+	}
+}
+
+void Boss::UpdateBulletAttack(Player& player) {
+	shootTimer_--;
+	if (shootTimer_ <= 0) {
+		FireBulletVolley(player);
+		shootTimer_ = shootInterval_;
+
+		// HP50%以降は同じ弾幕をもう1回すぐ撃つ（2連射）
+		repeatPending_ = (hpPhase_ >= 2) ? 1 : 0;
+		repeatTimer_ = kBulletRepeatGap;
+	}
+	else if (repeatPending_ > 0) {
+		repeatTimer_--;
+		if (repeatTimer_ <= 0) {
+			FireBulletVolley(player);
+			repeatPending_--;
+		}
+	}
+}
+
+// ---------------- チャージビーム ----------------
+
+// ビームの現在の角度（π = 真左）
+float Boss::GetBeamAngle() const {
+	if (!beamIsSweep_ || state_ != State::Attack) {
+		return kPi;
+	}
+
+	// 斜めから真正面へ向かって掃射する
+	float total = static_cast<float>((std::max)(1, attackDuration_));
+	float progress = 1.0f - static_cast<float>(stateTimer_) / total;
+	progress = (std::max)(0.0f, (std::min)(1.0f, progress));
+
+	float startOffset = sweepFromAbove_ ? kBeamSweepOffset : -kBeamSweepOffset;
+	return kPi + startOffset * (1.0f - progress);
+}
+
+void Boss::UpdateBeamAttack(Player& player) {
+	float startX = x_;
+	float startY = y_ + height_ / 2.0f;
+	float angle = GetBeamAngle();
+	float endX = startX + std::cos(angle) * kBeamLength;
+	float endY = startY + std::sin(angle) * kBeamLength;
+
+	float playerX = player.GetX() + player.GetWidth() / 2.0f;
+	float playerY = player.GetY() + player.GetHeight() / 2.0f;
+
+	float dist = DistancePointToSegment(playerX, playerY, startX, startY, endX, endY);
+	if (dist <= beamHeight_ * 0.5f + kBeamPlayerRadius) {
+		player.OnHit();
+	}
+}
+
+// ---------------- 地面から棘 ----------------
+
+// プレイヤーの足元（の真下の床）に予兆つきの棘を1本出す
+void Boss::SpawnSpike(const Player& player, const Map& map) {
+	const float chip = static_cast<float>(kMapChipSize);
+
+	float cx = player.GetX() + player.GetWidth() / 2.0f;
+	cx = (std::max)(chip + kSpikeWidth * 0.5f, (std::min)(1920.0f - chip - kSpikeWidth * 0.5f, cx));
+
+	// 足元から下へ向かって最初の壁（床）を探す
+	float footY = player.GetY() + player.GetHeight();
+	float groundY = 0.0f;
+	bool found = false;
+	for (float yy = footY; yy < 1080.0f; yy += 4.0f) {
+		if (map.IsSolidWorld(cx, yy)) {
+			groundY = std::floor(yy / chip) * chip;
+			found = true;
+			break;
+		}
+	}
+	if (!found) {
+		return;
+	}
+
+	for (int i = 0; i < kMaxSpikes; i++) {
+		if (!spikes_[i].isActive) {
+			spikes_[i].x = cx;
+			spikes_[i].groundY = groundY;
+			spikes_[i].timer = 0;
+			spikes_[i].warnFrames = kSpikeWarnFrames[hpPhase_];
+			spikes_[i].isActive = true;
+			return;
+		}
+	}
+}
+
+// 棘攻撃の本体：指定回数、間隔をあけて棘を生やす
+void Boss::UpdateSpikeAttack(Player& player, const Map& map) {
+	if (spikeRemaining_ <= 0) {
+		stateTimer_ = 0; // 生やし終わったら硬直へ
+		return;
+	}
+
+	spikeSpawnTimer_--;
+	if (spikeSpawnTimer_ <= 0) {
+		SpawnSpike(player, map); // 毎回その時のプレイヤー位置を狙う
+		spikeRemaining_--;
+		spikeSpawnTimer_ = kSpikeWaveGap[hpPhase_];
+	}
+}
+
+// 棘の現在の高さ（予兆中は0）
+float Boss::GetSpikeHeight(const Spike& spike) const {
+	int t = spike.timer - spike.warnFrames;
+	if (t < 0) {
+		return 0.0f;
+	}
+	if (t < kSpikeRiseFrames) {
+		return kSpikeHeight * static_cast<float>(t + 1) / static_cast<float>(kSpikeRiseFrames);
+	}
+	t -= kSpikeRiseFrames;
+	if (t < kSpikeHoldFrames) {
+		return kSpikeHeight;
+	}
+	t -= kSpikeHoldFrames;
+	if (t < kSpikeRetractFrames) {
+		return kSpikeHeight * (1.0f - static_cast<float>(t) / static_cast<float>(kSpikeRetractFrames));
+	}
+	return 0.0f;
+}
+
+void Boss::UpdateSpikes(Player& player) {
+	const int totalFrames = kSpikeRiseFrames + kSpikeHoldFrames + kSpikeRetractFrames;
+
+	for (int i = 0; i < kMaxSpikes; i++) {
+		Spike& spike = spikes_[i];
+		if (!spike.isActive) {
+			continue;
+		}
+
+		spike.timer++;
+		if (spike.timer >= spike.warnFrames + totalFrames) {
+			spike.isActive = false;
+			continue;
+		}
+
+		float h = GetSpikeHeight(spike);
+		if (h <= 0.0f) {
+			continue;
+		}
+
+		// 見た目より少し狭めの当たり判定
+		float hitW = kSpikeWidth * 0.8f;
+		if (CheckBoxToBox(
+			spike.x - hitW * 0.5f, spike.groundY - h, hitW, h,
+			player.GetX(), player.GetY(), player.GetWidth(), player.GetHeight())) {
+			player.OnHit();
+		}
+	}
+}
+
+// ---------------- 時限爆弾 ----------------
+
+void Boss::LaunchBombs(const Player& player) {
+	int n = (std::min)(kBombCount[hpPhase_], kMaxBombs);
+	if (n <= 0) {
+		return;
+	}
+
+	float startX = x_;
+	float startY = y_ + height_ / 2.0f;
+	float playerX = player.GetX() + player.GetWidth() / 2.0f;
+	float playerY = player.GetY() + player.GetHeight() / 2.0f;
+	float baseAngle = std::atan2(playerY - startY, playerX - startX);
+
+	for (int k = 0; k < n; k++) {
+		float angle = baseAngle + (static_cast<float>(k) - static_cast<float>(n - 1) * 0.5f) * kBombSpread;
+
+		for (int i = 0; i < kMaxBombs; i++) {
+			if (!bombs_[i].isActive) {
+				bombs_[i].x = startX;
+				bombs_[i].y = startY;
+				bombs_[i].velocityX = std::cos(angle) * kBombSpeed;
+				bombs_[i].velocityY = std::sin(angle) * kBombSpeed;
+				bombs_[i].radius = kBombRadius;
+				bombs_[i].timer = kBombFuseFrames;
+				bombs_[i].hp = kBombHp;
+				bombs_[i].isActive = true;
+				break;
+			}
+		}
+	}
+}
+
+void Boss::DetonateBomb(int index) {
+	Bomb& bomb = bombs_[index];
+	bomb.isActive = false;
+
+	for (int i = 0; i < kMaxExplosions; i++) {
+		if (!explosions_[i].isActive) {
+			explosions_[i].x = bomb.x;
+			explosions_[i].y = bomb.y;
+			explosions_[i].timer = 0;
+			explosions_[i].hasHit = false;
+			explosions_[i].isActive = true;
+			return;
+		}
+	}
+}
+
+void Boss::UpdateBombs(Player& player, const Map& map) {
+	float playerX = player.GetX() + player.GetWidth() / 2.0f;
+	float playerY = player.GetY() + player.GetHeight() / 2.0f;
+
+	for (int i = 0; i < kMaxBombs; i++) {
+		Bomb& bomb = bombs_[i];
+		if (!bomb.isActive) {
+			continue;
+		}
+
+		bomb.timer--;
+
+		// ゆるくプレイヤーへ寄っていく
+		float dx = playerX - bomb.x;
+		float dy = playerY - bomb.y;
+		float len = std::sqrt(dx * dx + dy * dy);
+		if (len > 0.0f) {
+			bomb.velocityX += dx / len * kBombHoming;
+			bomb.velocityY += dy / len * kBombHoming;
+			float speed = std::sqrt(bomb.velocityX * bomb.velocityX + bomb.velocityY * bomb.velocityY);
+			if (speed > 0.0f) {
+				bomb.velocityX = bomb.velocityX / speed * kBombSpeed;
+				bomb.velocityY = bomb.velocityY / speed * kBombSpeed;
+			}
+		}
+
+		// 壁で跳ね返る（壁の中にいるときは判定しない）
+		bool inWall = map.IsSolidWorld(bomb.x, bomb.y);
+
+		float nextX = bomb.x + bomb.velocityX;
+		float edgeX = nextX + ((bomb.velocityX > 0.0f) ? bomb.radius : -bomb.radius);
+		if (!inWall && map.IsSolidWorld(edgeX, bomb.y)) {
+			bomb.velocityX = -bomb.velocityX;
+		}
+		else {
+			bomb.x = nextX;
+		}
+
+		float nextY = bomb.y + bomb.velocityY;
+		float edgeY = nextY + ((bomb.velocityY > 0.0f) ? bomb.radius : -bomb.radius);
+		if (!inWall && map.IsSolidWorld(bomb.x, edgeY)) {
+			bomb.velocityY = -bomb.velocityY;
+		}
+		else {
+			bomb.y = nextY;
+		}
+
+		// プレイヤーに触れたらその場で爆発
+		float closestX = (std::max)(player.GetX(), (std::min)(bomb.x, player.GetX() + player.GetWidth()));
+		float closestY = (std::max)(player.GetY(), (std::min)(bomb.y, player.GetY() + player.GetHeight()));
+		float cdx = bomb.x - closestX;
+		float cdy = bomb.y - closestY;
+		if (cdx * cdx + cdy * cdy < bomb.radius * bomb.radius) {
+			DetonateBomb(i);
+			continue;
+		}
+
+		// 時間切れで爆発
+		if (bomb.timer <= 0) {
+			DetonateBomb(i);
+		}
+	}
+}
+
+void Boss::UpdateExplosions(Player& player) {
+	for (int i = 0; i < kMaxExplosions; i++) {
+		Explosion& ex = explosions_[i];
+		if (!ex.isActive) {
+			continue;
+		}
+
+		// 爆発した最初のフレームだけダメージ判定
+		if (!ex.hasHit) {
+			ex.hasHit = true;
+
+			float closestX = (std::max)(player.GetX(), (std::min)(ex.x, player.GetX() + player.GetWidth()));
+			float closestY = (std::max)(player.GetY(), (std::min)(ex.y, player.GetY() + player.GetHeight()));
+			float dx = ex.x - closestX;
+			float dy = ex.y - closestY;
+			if (dx * dx + dy * dy < kExplosionRadius * kExplosionRadius) {
+				player.OnHit();
+			}
+		}
+
+		ex.timer++;
+		if (ex.timer >= kExplosionFrames) {
+			ex.isActive = false;
+		}
+	}
+}
+
+// ---------------- プレイヤーのビームで 弾・爆弾 を壊す ----------------
+
+void Boss::DestroyProjectilesByPlayerBeam(Player& player) {
+	const float beamRadius = 10.0f;
+	const int maxSegs = static_cast<int>(sizeof(player.bullets_[0].segments) / sizeof(player.bullets_[0].segments[0]));
+
+	for (int i = 0; i < Player::kMaxBullets; i++) {
+		const Bullet& shot = player.bullets_[i];
+		if (!shot.isActive || !shot.isNewShot) {
+			continue;
+		}
+
+		int segCount = (std::max)(0, (std::min)(shot.segmentCount, maxSegs));
+
+		// 追尾弾：当たったら即破壊
+		for (int b = 0; b < kMaxHomingBullets; b++) {
+			HomingBullet& bullet = bullets_[b];
+			if (!bullet.isActive) {
+				continue;
+			}
+			for (int j = 0; j < segCount; j++) {
+				const BeamSegment& seg = shot.segments[j];
+				if (CheckSegmentToBox(seg.startX, seg.startY, seg.endX, seg.endY, beamRadius,
+					bullet.x - bullet.radius, bullet.y - bullet.radius, bullet.radius * 2.0f, bullet.radius * 2.0f)) {
+					bullet.isActive = false;
+					break;
+				}
+			}
+		}
+
+		// 爆弾：1回のビームにつき1ダメージ。HPが0になったら壊れるが、その場で爆発する
+		for (int b = 0; b < kMaxBombs; b++) {
+			Bomb& bomb = bombs_[b];
+			if (!bomb.isActive) {
+				continue;
+			}
+			for (int j = 0; j < segCount; j++) {
+				const BeamSegment& seg = shot.segments[j];
+				if (CheckSegmentToBox(seg.startX, seg.startY, seg.endX, seg.endY, beamRadius,
+					bomb.x - bomb.radius, bomb.y - bomb.radius, bomb.radius * 2.0f, bomb.radius * 2.0f)) {
+					bomb.hp--;
+					if (bomb.hp <= 0) {
+						DetonateBomb(b);
+					}
+					break;
+				}
+			}
+		}
+	}
+}
+
+// ---------------- 描画 ----------------
+
+void Boss::DrawBeamEffects() const {
+	float centerY = y_ + height_ / 2.0f;
+
+	if (state_ == State::Charge && attackType_ == AttackType::Beam) {
+		float progress = 1.0f - (static_cast<float>(stateTimer_) / static_cast<float>((std::max)(1, chargeDuration_)));
+
+		if (beamIsSweep_) {
+			// 掃射の開始位置を予告する
+			float startOffset = sweepFromAbove_ ? kBeamSweepOffset : -kBeamSweepOffset;
+			float angle = kPi + startOffset;
+			DrawThickSegment(x_, centerY, x_ + std::cos(angle) * kBeamLength, centerY + std::sin(angle) * kBeamLength,
+				beamHeight_, whiteTexture_, 0xFF000044);
+		}
+		else {
+			int warnY = static_cast<int>(centerY - beamHeight_ / 2.0f);
+			Novice::DrawBox(0, warnY, static_cast<int>(x_), static_cast<int>(beamHeight_), 0.0f, 0xFF000044, kFillModeSolid);
+		}
+
+		int chargeRadius = static_cast<int>(60.0f * progress);
+		Novice::DrawEllipse(static_cast<int>(x_), static_cast<int>(centerY), chargeRadius, chargeRadius, 0.0f, 0xFFFF00FF, kFillModeSolid);
+	}
+
+	if (state_ == State::Attack && attackType_ == AttackType::Beam) {
+		float angle = GetBeamAngle();
+		float endX = x_ + std::cos(angle) * kBeamLength;
+		float endY = centerY + std::sin(angle) * kBeamLength;
+		DrawThickSegment(x_, centerY, endX, endY, beamHeight_, whiteTexture_, 0xFF2222FF);
+		DrawThickSegment(x_, centerY, endX, endY, beamHeight_ * 0.5f, whiteTexture_, WHITE);
+	}
+}
+
+void Boss::DrawSpikes() const {
+	for (int i = 0; i < kMaxSpikes; i++) {
+		const Spike& spike = spikes_[i];
+		if (!spike.isActive) {
+			continue;
+		}
+
+		float left = spike.x - kSpikeWidth * 0.5f;
+
+		if (spike.timer < spike.warnFrames) {
+			// 予兆：落下地点の点滅マーカーと、棘が出る範囲の枠
+			unsigned int warnColor = ((spike.timer / 6) % 2 == 0) ? 0xFF000099 : 0xFF6666CC;
+			Novice::DrawBox(static_cast<int>(left), static_cast<int>(spike.groundY) - 12,
+				static_cast<int>(kSpikeWidth), 12, 0.0f, warnColor, kFillModeSolid);
+			Novice::DrawBox(static_cast<int>(left), static_cast<int>(spike.groundY - kSpikeHeight),
+				static_cast<int>(kSpikeWidth), static_cast<int>(kSpikeHeight), 0.0f, 0xFF000066, kFillModeWireFrame);
+			continue;
+		}
+
+		float h = GetSpikeHeight(spike);
+		if (h <= 0.0f) {
+			continue;
+		}
+
+		float segW = kSpikeWidth / 3.0f;
+		for (int k = 0; k < 3; k++) {
+			int x0 = static_cast<int>(left + segW * static_cast<float>(k));
+			int x1 = static_cast<int>(left + segW * static_cast<float>(k + 1));
+			int xm = (x0 + x1) / 2;
+			int baseY = static_cast<int>(spike.groundY);
+			int topY = static_cast<int>(spike.groundY - h);
+			Novice::DrawTriangle(x0, baseY, x1, baseY, xm, topY, 0xDDDDDDFF, kFillModeSolid);
+			Novice::DrawTriangle(x0, baseY, x1, baseY, xm, topY, 0xFF4444FF, kFillModeWireFrame);
+		}
+	}
+}
+
+void Boss::DrawBombs() const {
+	for (int i = 0; i < kMaxBombs; i++) {
+		const Bomb& bomb = bombs_[i];
+		if (!bomb.isActive) {
+			continue;
+		}
+
+		// 爆発が近づくほど速く点滅する
+		bool blink = false;
+		if (bomb.timer < 120) {
+			blink = (bomb.timer / 4) % 2 == 0;
+		}
+		else if (bomb.timer < 240) {
+			blink = (bomb.timer / 10) % 2 == 0;
+		}
+
+		int cx = static_cast<int>(bomb.x);
+		int cy = static_cast<int>(bomb.y);
+		int r = static_cast<int>(bomb.radius);
+
+		if (bomb.timer < 120) {
+			// 爆発範囲の予告
+			Novice::DrawEllipse(cx, cy, static_cast<int>(kExplosionRadius), static_cast<int>(kExplosionRadius),
+				0.0f, 0xFF000044, kFillModeWireFrame);
+		}
+
+		Novice::DrawEllipse(cx, cy, r, r, 0.0f, blink ? WHITE : 0xFF6600FF, kFillModeSolid);
+		Novice::DrawEllipse(cx, cy, r / 2, r / 2, 0.0f, 0x661100FF, kFillModeSolid);
+		Novice::DrawEllipse(cx, cy, r, r, 0.0f, RED, kFillModeWireFrame);
+		Novice::ScreenPrintf(cx - 4, cy - 8, "%d", bomb.timer / 60 + 1);
+	}
+}
+
+void Boss::DrawExplosions() const {
+	for (int i = 0; i < kMaxExplosions; i++) {
+		const Explosion& ex = explosions_[i];
+		if (!ex.isActive) {
+			continue;
+		}
+
+		float p = static_cast<float>(ex.timer) / static_cast<float>(kExplosionFrames);
+		int r = static_cast<int>(kExplosionRadius * (0.3f + 0.7f * p));
+		unsigned int alpha = static_cast<unsigned int>(170.0f * (1.0f - p));
+		Novice::DrawEllipse(static_cast<int>(ex.x), static_cast<int>(ex.y), r, r, 0.0f, 0xFF880000u | alpha, kFillModeSolid);
+	}
 }

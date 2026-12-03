@@ -17,6 +17,9 @@ struct Bullet {
 	// 最初のビーム + 反射後の5本
 	BeamSegment segments[kMaxReflections + 1] = {};
 
+	BeamSegment segments[kMaxReflections + 1]{};
+
+
 	// 実際に使用している線分の数
 	int segmentCount = 0;
 
@@ -103,12 +106,36 @@ public:
 
 	// 最大反射回数
 	int maxReflections_ = 5;
-
 	// 座標・サイズ取得用ゲッター
 	float GetX() const { return x_; }
 	float GetY() const { return y_; }
 	float GetWidth() const { return width_; }
 	float GetHeight() const { return height_; }
+
+	// 弾の設定
+	static const int kMaxBullets = 100;
+	Bullet bullets_[kMaxBullets]{};
+
+	// ビームの最大射程
+	float beamRange_ = 2000.0f;
+
+	// ビームの初期の太さ
+	float beamWidth_ = 12.0f;
+
+	// ビームの表示時間
+	int beamDuration_ = 8;
+
+	// ビーム1ヒットあたりの攻撃力
+	int beamDamage_ = 7;
+
+	// 連射間隔
+	int shotInterval_ = 15;
+
+	// 次の発射までの時間
+	int shotTimer_ = 0;
+
+	// 最大反射回数
+	int maxReflections_ = 5;
 
 private:
 	// 指定矩形がマップの固体タイルと重なっているか判定

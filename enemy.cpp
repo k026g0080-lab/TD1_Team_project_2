@@ -263,7 +263,6 @@ void Enemy::Update(Player& player) {
 		const float beamRadius = 10.0f;
 
 		for (int i = 0; i < Player::kMaxBullets; i++) {
-
 			const Bullet& shot = player.bullets_[i];
 
 			if (!shot.isActive || !shot.isNewShot) {
@@ -276,7 +275,6 @@ void Enemy::Update(Player& player) {
 				));
 
 			for (int k = 0; k < kMaxBullets; k++) {
-
 				EnemyBullet& bullet = bullets_[k];
 
 				if (!bullet.isActive) {
@@ -284,7 +282,6 @@ void Enemy::Update(Player& player) {
 				}
 
 				for (int j = 0; j < segCount; j++) {
-
 					const BeamSegment& seg = shot.segments[j];
 
 					float dist = DistancePointToSegment(

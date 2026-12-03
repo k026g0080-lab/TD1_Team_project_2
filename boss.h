@@ -210,7 +210,7 @@ private:
 	float rightSpawnY_ = 400.0f;
 
 	// マップの '2' に配置される複数弱点
-	WeakSpot weakSpots_[kMaxWeakSpots] = {};
+	WeakSpot weakSpots_[kMaxWeakSpots]{};
 	int weakSpotCount_ = 0;
 	int weakMaxHpPerSpot_ = 40;
 
@@ -232,7 +232,7 @@ private:
 	};
 
 	static const int kMaxHomingBullets = 64;
-	HomingBullet bullets_[kMaxHomingBullets] = {};
+	HomingBullet bullets_[kMaxHomingBullets]{};
 
 	float bulletSpeed_ = 8.0f;
 	float bulletRadius_ = 20.0f;
@@ -257,13 +257,13 @@ private:
 	bool sweepFromAbove_ = true; // true:斜め上から / false:斜め下から
 
 	// 棘用
-	Spike spikes_[kMaxSpikes] = {};
+	Spike spikes_[kMaxSpikes]{};
 	int spikeRemaining_ = 0;   // これから生やす回数
 	int spikeSpawnTimer_ = 0;  // 次に生やすまでのフレーム
 
 	// 爆弾用
-	Bomb bombs_[kMaxBombs] = {};
-	Explosion explosions_[kMaxExplosions] = {};
+	Bomb bombs_[kMaxBombs]{};
+	Explosion explosions_[kMaxExplosions]{};
 
 	// マップ切り替え検知・描画用テクスチャ
 	int lastShiftCount_ = -1;
