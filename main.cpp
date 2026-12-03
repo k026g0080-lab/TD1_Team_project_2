@@ -7,9 +7,14 @@
 #include <cstdlib>
 #include <cstring>
 
+
+const char kWindowTitle[] = "タイトル";
+
 const char kWindowTitle[] = "タイトル";
 const int kEnemyCount = 3;
 
+
+// 雑魚敵をランダムな位置に出現させる
 enum class Scene {
 	Title,
 	Play,
@@ -29,18 +34,41 @@ void SpawnEnemies(Enemy enemies[], int enemyCount, Map& map, Player& player) {
 			float x = static_cast<float>(mapX * kMapChipSize);
 			float y = static_cast<float>(mapY * kMapChipSize);
 
+
+			if (map.IsSolidWorld(x + 32.0f, y + 32.0f)) {
+				continue;
+			}
+
+			float dx = x - player.GetX();
+			float dy = y - player.GetY();
+
+			if (dx * dx + dy * dy < 250.0f * 250.0f) {
+				continue;
+			}
+
+			if (x > 1400.0f) {
+				continue;
+			}
+
 			if (map.IsSolidWorld(x + 32.0f, y + 32.0f)) continue;
 
 			float dx = x - player.GetX();
 			float dy = y - player.GetY();
 			if (dx * dx + dy * dy < 250.0f * 250.0f) continue;
 			if (x > 1400.0f) continue;
-
+      
 			spawnX = x;
 			spawnY = y;
 			foundPosition = true;
 			break;
 		}
+
+
+		if (foundPosition) {
+			enemies[i].Initialize(spawnX, spawnY);
+		}
+	}
+}
 
 		if (foundPosition) enemies[i].Initialize(spawnX, spawnY);
 	}
@@ -63,6 +91,15 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	char preKeys[256] = { 0 };
 	Player player;
 	Boss boss;
+
+	boss.Initialize();
+	map.SetPhaseMap(boss.GetHpPhase());
+
+	Enemy enemies[kEnemyCount];
+	SpawnEnemies(enemies, kEnemyCount, map, player);
+
+	int previousShiftCount = map.GetShiftCount();
+
 	Enemy enemies[kEnemyCount];
 	int previousShiftCount = 0;
 
@@ -84,6 +121,46 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		memcpy(preKeys, keys, 256);
 		Novice::GetHitKeyStateAll(keys);
 
+		// 更新処理
+		player.Update(
+			keys,
+			preKeys,
+			map,
+			enemies,
+			kEnemyCount
+		);
+
+		boss.Update(player, map);
+
+		// 弱点出現中なら75%/50%/25%専用マップへ、そうでなければ通常HPフェーズマップへ切り替え
+		if (boss.ConsumeMapChangeRequest()) {
+			if (boss.HasBarrier()) {
+				map.SetWeaknessMap(boss.GetBarrierPhase());
+			}
+			else {
+				map.SetPhaseMap(boss.GetHpPhase());
+			}
+		}
+
+		for (int i = 0; i < kEnemyCount; i++) {
+			enemies[i].Update(player);
+		}
+
+		map.Update();
+
+		// マップシフト発生時にプレイヤーを移動し、雑魚敵を再配置
+		if (previousShiftCount != map.GetShiftCount()) {
+			previousShiftCount = map.GetShiftCount();
+			player.ShiftBy(64.0f, 128.0f, map);
+			SpawnEnemies(enemies, kEnemyCount, map, player);
+		}
+
+		// 描画処理
+		map.Draw();
+		player.Draw();
+
+		for (int i = 0; i < kEnemyCount; i++) {
+			enemies[i].Draw();
 		switch (scene) {
 		case Scene::Title:
 			screen.Update(keys, preKeys);

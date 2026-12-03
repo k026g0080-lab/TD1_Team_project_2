@@ -87,6 +87,9 @@ void Boss::Initialize() {
 	width_ = 160.0f;
 	height_ = 160.0f;
 
+	minX_ = 1120.0f;
+	maxX_ = 1660.0f;
+
 	speedX_ = 0.0f;
 	speedY_ = 4.0f;
 
@@ -95,26 +98,36 @@ void Boss::Initialize() {
 	isAlive_ = true;
 	damageTimer_ = 0;
 
+	hpPhase_ = 0;
+	mapChangeRequested_ = false;
+	chargeDuration_ = 90;
+	attackDuration_ = 90;
+	cooldownDuration_ = 60;
+	normalDuration_ = 180;
+	burstCountPerShot_ = 1;
+
 	hasBarrier_ = false;
-	barrierTriggered_ = false;
+	barrierPhase_ = 0;
+	clearedBarrierCount_ = 0;
+	phase1Triggered_ = false;
+	phase2Triggered_ = false;
+	phase3Triggered_ = false;
 	barrierTimer_ = 0;
 
-	weakBaseX_ = 900.0f;
-	weakBaseY_ = 500.0f;
-	weakX_ = weakBaseX_;
-	weakY_ = weakBaseY_;
-	weakPrevX_ = weakX_;
-	weakPrevY_ = weakY_;
-	weakWidth_ = 64.0f;
-	weakHeight_ = 64.0f;
+	weakSpotCount_ = 0;
+	weakMaxHpPerSpot_ = 40;
+	for (int i = 0; i < kMaxWeakSpots; i++) {
+		weakSpots_[i] = WeakSpot{};
+	}
 
-	weakMaxHp_ = (weakMaxHp_ > 0) ? weakMaxHp_ : 40;
-	weakHp_ = weakMaxHp_;
-	weakHitFlashTimer_ = 0;
-	weakHitCooldown_ = 0;
+	bulletSpeed_ = 8.0f;
+	bulletRadius_ = 20.0f;
+	homingStrength_ = 0.08f;
+	shootInterval_ = 15;
+	beamHeight_ = 100.0f;
 
 	state_ = State::Normal;
-	stateTimer_ = 180; // 最初の攻撃まで3秒（60fps想定）
+	stateTimer_ = normalDuration_;
 
 	shootTimer_ = 0;
 	targetX_ = 0.0f;
@@ -123,6 +136,179 @@ void Boss::Initialize() {
 	for (int i = 0; i < kMaxHomingBullets; i++) {
 		bullets_[i].isActive = false;
 	}
+
+	UpdateBehaviorByHp();
+	mapChangeRequested_ = false;
+}
+
+// HP割合（100% / 75% / 50% / 25% 以下）に応じてフェーズと行動パターンを更新
+void Boss::UpdateBehaviorByHp() {
+	if (maxHp_ <= 0) {
+		return;
+	}
+
+	float hpRatio = static_cast<float>(hp_) / static_cast<float>(maxHp_);
+	int nextPhase = 0;
+
+	if (hpRatio <= 0.25f) {
+		nextPhase = 3; // HP 25%以下
+	}
+	else if (hpRatio <= 0.50f) {
+		nextPhase = 2; // HP 50%以下（25%超）
+	}
+	else if (hpRatio <= 0.75f) {
+		nextPhase = 1; // HP 75%以下（50%超）
+	}
+	else {
+		nextPhase = 0; // HP 100% 〜 75%超
+	}
+
+	if (nextPhase != hpPhase_) {
+		hpPhase_ = nextPhase;
+		if (!hasBarrier_) {
+			mapChangeRequested_ = true;
+		}
+
+		switch (hpPhase_) {
+		case 0: // 100% 〜 75%超：基本行動
+			speedX_ = 0.0f;
+			speedY_ = (speedY_ < 0.0f) ? -4.0f : 4.0f;
+			bulletSpeed_ = 8.0f;
+			homingStrength_ = 0.08f;
+			shootInterval_ = 15;
+			burstCountPerShot_ = 1;
+			beamHeight_ = 100.0f;
+			normalDuration_ = 180;
+			chargeDuration_ = 90;
+			attackDuration_ = 90;
+			cooldownDuration_ = 60;
+			break;
+
+		case 1: // 75%以下 〜 50%超：縦移動強化・追尾力アップ
+			speedX_ = 0.0f;
+			speedY_ = (speedY_ < 0.0f) ? -5.5f : 5.5f;
+			bulletSpeed_ = 9.0f;
+			homingStrength_ = 0.10f;
+			shootInterval_ = 12;
+			burstCountPerShot_ = 1;
+			beamHeight_ = 110.0f;
+			normalDuration_ = 150;
+			chargeDuration_ = 80;
+			attackDuration_ = 95;
+			cooldownDuration_ = 50;
+			break;
+
+		case 2: // 50%以下 〜 25%超：横移動追加・2方向弾
+			speedX_ = (speedX_ < 0.0f) ? -3.0f : 3.0f;
+			speedY_ = (speedY_ < 0.0f) ? -6.5f : 6.5f;
+			bulletSpeed_ = 10.0f;
+			homingStrength_ = 0.12f;
+			shootInterval_ = 10;
+			burstCountPerShot_ = 2;
+			beamHeight_ = 120.0f;
+			normalDuration_ = 130;
+			chargeDuration_ = 70;
+			attackDuration_ = 100;
+			cooldownDuration_ = 40;
+			break;
+
+		case 3: // 25%以下：最終形態（高速縦横移動・高追尾・3方向弾）
+			speedX_ = (speedX_ < 0.0f) ? -4.5f : 4.5f;
+			speedY_ = (speedY_ < 0.0f) ? -8.0f : 8.0f;
+			bulletSpeed_ = 11.5f;
+			homingStrength_ = 0.15f;
+			shootInterval_ = 8;
+			burstCountPerShot_ = 3;
+			beamHeight_ = 135.0f;
+			normalDuration_ = 110;
+			chargeDuration_ = 60;
+			attackDuration_ = 110;
+			cooldownDuration_ = 30;
+			break;
+		}
+	}
+}
+
+// マップ上の弱点タイル '2' から全弱点位置を取得して同期
+void Boss::SyncWeaknessesFromMap(const Map& map) {
+	if (!IsValidMapConfig()) {
+		return;
+	}
+
+	float positionsX[kMaxWeakSpots] = {};
+	float positionsY[kMaxWeakSpots] = {};
+	int foundCount = map.FindAllWeaknessTileWorldPos(positionsX, positionsY, kMaxWeakSpots);
+
+	float chipSize = static_cast<float>(kMapChipSize);
+	for (int i = 0; i < weakSpotCount_; i++) {
+		if (!weakSpots_[i].isAlive) {
+			continue;
+		}
+		if (i < foundCount) {
+			weakSpots_[i].x = positionsX[i];
+			weakSpots_[i].y = positionsY[i];
+			weakSpots_[i].width = chipSize;
+			weakSpots_[i].height = chipSize;
+		}
+	}
+}
+
+// 残っている弱点タイル（2）の数を返す
+int Boss::GetRemainingWeakCount() const {
+	int count = 0;
+	for (int i = 0; i < weakSpotCount_; i++) {
+		if (weakSpots_[i].isAlive) {
+			count++;
+		}
+	}
+	return count;
+}
+
+// 弱点フェーズ（1:75%, 2:50%, 3:25%）を開始し、弱点専用マップ上の全 '2' に弱点を配置
+void Boss::StartWeakPhase(int phase, Player& player, Map& map) {
+	barrierPhase_ = phase;
+	hasBarrier_ = true;
+	barrierTimer_ = 0;
+
+	if (phase == 1) {
+		weakMaxHpPerSpot_ = 35;
+	}
+	else if (phase == 2) {
+		weakMaxHpPerSpot_ = 45;
+	}
+	else {
+		weakMaxHpPerSpot_ = 55;
+	}
+
+	for (int i = 0; i < kMaxWeakSpots; i++) {
+		weakSpots_[i] = WeakSpot{};
+	}
+	weakSpotCount_ = 0;
+
+	if (IsValidMapConfig()) {
+		map.SetWeaknessMap(barrierPhase_);
+
+		float positionsX[kMaxWeakSpots] = {};
+		float positionsY[kMaxWeakSpots] = {};
+		int foundCount = map.FindAllWeaknessTileWorldPos(positionsX, positionsY, kMaxWeakSpots);
+
+		float chipSize = static_cast<float>(kMapChipSize);
+		for (int i = 0; i < foundCount; i++) {
+			weakSpots_[i].x = positionsX[i];
+			weakSpots_[i].y = positionsY[i];
+			weakSpots_[i].width = chipSize;
+			weakSpots_[i].height = chipSize;
+			weakSpots_[i].maxHp = weakMaxHpPerSpot_;
+			weakSpots_[i].hp = weakMaxHpPerSpot_;
+			weakSpots_[i].hitFlashTimer = 0;
+			weakSpots_[i].hitCooldown = 0;
+			weakSpots_[i].isAlive = true;
+			weakSpotCount_++;
+		}
+	}
+
+	mapChangeRequested_ = false;
+	(void)player;
 }
 
 // 内部状態の整合性チェック
@@ -135,28 +321,25 @@ void Boss::SanitizeState() {
 	if (!IsValidFloat(speedX_)) speedX_ = 0.0f;
 	if (!IsValidFloat(speedY_)) speedY_ = 4.0f;
 
-	if (!IsValidFloat(weakX_)) weakX_ = 900.0f;
-	if (!IsValidFloat(weakY_)) weakY_ = 500.0f;
-	if (!IsValidFloat(weakBaseX_)) weakBaseX_ = 900.0f;
-	if (!IsValidFloat(weakBaseY_)) weakBaseY_ = 500.0f;
-	if (!IsValidFloat(weakWidth_) || weakWidth_ <= 0.0f) weakWidth_ = 64.0f;
-	if (!IsValidFloat(weakHeight_) || weakHeight_ <= 0.0f) weakHeight_ = 64.0f;
-	if (!IsValidFloat(weakPrevX_)) weakPrevX_ = weakX_;
-	if (!IsValidFloat(weakPrevY_)) weakPrevY_ = weakY_;
-
 	if (maxHp_ <= 0) maxHp_ = 1;
 	hp_ = (std::max)(0, (std::min)(hp_, maxHp_));
-
-	if (weakMaxHp_ <= 0) weakMaxHp_ = 1;
-	weakHp_ = (std::max)(0, (std::min)(weakHp_, weakMaxHp_));
 
 	if (hp_ <= 0) {
 		isAlive_ = false;
 	}
 	if (barrierTimer_ < 0) barrierTimer_ = 0;
 	if (damageTimer_ < 0) damageTimer_ = 0;
-	if (weakHitFlashTimer_ < 0) weakHitFlashTimer_ = 0;
-	if (weakHitCooldown_ < 0) weakHitCooldown_ = 0;
+
+	for (int i = 0; i < weakSpotCount_; i++) {
+		if (!IsValidFloat(weakSpots_[i].x)) weakSpots_[i].x = 0.0f;
+		if (!IsValidFloat(weakSpots_[i].y)) weakSpots_[i].y = 0.0f;
+		if (!IsValidFloat(weakSpots_[i].width) || weakSpots_[i].width <= 0.0f) weakSpots_[i].width = static_cast<float>(kMapChipSize);
+		if (!IsValidFloat(weakSpots_[i].height) || weakSpots_[i].height <= 0.0f) weakSpots_[i].height = static_cast<float>(kMapChipSize);
+		if (weakSpots_[i].maxHp <= 0) weakSpots_[i].maxHp = 1;
+		weakSpots_[i].hp = (std::max)(0, (std::min)(weakSpots_[i].hp, weakSpots_[i].maxHp));
+		if (weakSpots_[i].hitFlashTimer < 0) weakSpots_[i].hitFlashTimer = 0;
+		if (weakSpots_[i].hitCooldown < 0) weakSpots_[i].hitCooldown = 0;
+	}
 }
 
 // X軸方向のマップ当たり判定と押し戻し
@@ -286,15 +469,10 @@ void Boss::ResolveOverlapWithMap(float& boxX, float& boxY, float boxW, float box
 	const float fTile = static_cast<float>(kMapChipSize);
 	const float eps = 0.001f;
 
-	int leftCol = static_cast<int>(std::floor(boxX / fTile));
-	int rightCol = static_cast<int>(std::floor((boxX + boxW - eps) / fTile));
-	int topRow = static_cast<int>(std::floor(boxY / fTile));
-	int bottomRow = static_cast<int>(std::floor((boxY + boxH - eps) / fTile));
-
-	leftCol = (std::max)(0, leftCol);
-	rightCol = (std::min)(kMapWidth - 1, rightCol);
-	topRow = (std::max)(0, topRow);
-	bottomRow = (std::min)(kMapHeight - 1, bottomRow);
+	int leftCol = (std::max)(0, static_cast<int>(std::floor(boxX / fTile)));
+	int rightCol = (std::min)(kMapWidth - 1, static_cast<int>(std::floor((boxX + boxW - eps) / fTile)));
+	int topRow = (std::max)(0, static_cast<int>(std::floor(boxY / fTile)));
+	int bottomRow = (std::min)(kMapHeight - 1, static_cast<int>(std::floor((boxY + boxH - eps) / fTile)));
 
 	for (int r = topRow; r <= bottomRow; ++r) {
 		for (int c = leftCol; c <= rightCol; ++c) {
@@ -339,8 +517,9 @@ void Boss::ResolveOverlapWithMap(float& boxX, float& boxY, float boxW, float box
 }
 
 // 更新
-void Boss::Update(Player& player, const Map& map) {
+void Boss::Update(Player& player, Map& map) {
 	SanitizeState();
+	UpdateBehaviorByHp();
 
 	if (!isAlive_) {
 		return;
@@ -358,7 +537,27 @@ void Boss::Update(Player& player, const Map& map) {
 			if (hasValidMap && ResolveMapCollisionX(x_, y_, width_, height_, speedX_, map)) {
 				speedX_ *= -1.0f;
 			}
+			if (x_ < minX_) {
+				x_ = minX_;
+				speedX_ = std::abs(speedX_);
+			}
+			else if (x_ + width_ > maxX_) {
+				x_ = maxX_ - width_;
+				speedX_ = -std::abs(speedX_);
+			}
 		}
+
+		y_ += speedY_;
+		if (hasValidMap && ResolveMapCollisionY(x_, y_, width_, height_, speedY_, map)) {
+			speedY_ *= -1.0f;
+		}
+
+
+		if (y_ < 100.0f) {
+			y_ = 100.0f;
+			speedY_ = std::abs(speedY_);
+		}
+		else if (y_ + height_ > 900.0f) {
 
 		y_ += speedY_;
 		if (hasValidMap && ResolveMapCollisionY(x_, y_, width_, height_, speedY_, map)) {
@@ -369,13 +568,14 @@ void Boss::Update(Player& player, const Map& map) {
 			y_ = 100.0f;
 			speedY_ = std::abs(speedY_);
 		} else if (y_ + height_ > 900.0f) {
+
 			y_ = 900.0f - height_;
 			speedY_ = -std::abs(speedY_);
 		}
 
 		if (stateTimer_ <= 0) {
 			state_ = State::Charge;
-			stateTimer_ = 90;
+			stateTimer_ = chargeDuration_;
 			targetX_ = player.GetX() + player.GetWidth() / 2.0f;
 			targetY_ = player.GetY() + player.GetHeight() / 2.0f;
 		}
@@ -384,13 +584,12 @@ void Boss::Update(Player& player, const Map& map) {
 	case State::Charge:
 		if (stateTimer_ <= 0) {
 			state_ = State::Attack;
-			stateTimer_ = 90;
+			stateTimer_ = attackDuration_;
 			shootTimer_ = 0;
 		}
 		break;
 
 	case State::Attack:
-		// ボスビームとプレイヤーの当たり判定
 	{
 		float beamX = 0.0f;
 		float beamW = x_;
@@ -402,55 +601,59 @@ void Boss::Update(Player& player, const Map& map) {
 			player.GetX(), player.GetY(), player.GetWidth(), player.GetHeight())) {
 			player.OnHit();
 		}
-	}
 
-	// 一定間隔で追尾弾を発射
-	shootTimer_--;
-	if (shootTimer_ <= 0) {
-		for (int i = 0; i < kMaxHomingBullets; i++) {
-			if (!bullets_[i].isActive) {
-				float startX = x_;
-				float startY = y_ + height_ / 2.0f;
+		shootTimer_--;
+		if (shootTimer_ <= 0) {
+			float startX = x_;
+			float startY = y_ + height_ / 2.0f;
 
-				float playerX = player.GetX() + player.GetWidth() / 2.0f;
-				float playerY = player.GetY() + player.GetHeight() / 2.0f;
+			float playerX = player.GetX() + player.GetWidth() / 2.0f;
+			float playerY = player.GetY() + player.GetHeight() / 2.0f;
 
-				float dx = playerX - startX;
-				float dy = playerY - startY;
-				float length = std::sqrt(dx * dx + dy * dy);
-				if (length > 0.0f) {
-					dx /= length;
-					dy /= length;
+			float baseAngle = std::atan2(playerY - startY, playerX - startX);
+			int count = (std::max)(1, (std::min)(burstCountPerShot_, 3));
+			float spreadRad = 0.22f;
+
+			for (int k = 0; k < count; k++) {
+				float offset = (static_cast<float>(k) - (static_cast<float>(count - 1) * 0.5f)) * spreadRad;
+				float angle = baseAngle + offset;
+
+				for (int i = 0; i < kMaxHomingBullets; i++) {
+					if (!bullets_[i].isActive) {
+						bullets_[i].x = startX;
+						bullets_[i].y = startY;
+						bullets_[i].velocityX = std::cos(angle) * bulletSpeed_;
+						bullets_[i].velocityY = std::sin(angle) * bulletSpeed_;
+						bullets_[i].radius = bulletRadius_;
+						bullets_[i].isActive = true;
+						break;
+					}
 				}
-
-				bullets_[i].x = startX;
-				bullets_[i].y = startY;
-				bullets_[i].velocityX = dx * bulletSpeed_;
-				bullets_[i].velocityY = dy * bulletSpeed_;
-				bullets_[i].radius = bulletRadius_;
-				bullets_[i].isActive = true;
-				break;
 			}
+			shootTimer_ = shootInterval_;
 		}
-		shootTimer_ = shootInterval_;
-	}
 
-	if (stateTimer_ <= 0) {
-		state_ = State::Cooldown;
-		stateTimer_ = 60;
+		if (stateTimer_ <= 0) {
+			state_ = State::Cooldown;
+			stateTimer_ = cooldownDuration_;
+		}
 	}
 	break;
 
 	case State::Cooldown:
 		if (stateTimer_ <= 0) {
 			state_ = State::Normal;
-			stateTimer_ = 180;
+			stateTimer_ = normalDuration_;
 		}
 		break;
 	}
 
+
+	// プレイヤーがボスのそばに行けないように接近制限エリアから押し戻す
+
 	// ★ プレイヤーがボスのそばに行けないように接近制限エリアから押し戻す
 	// （プレイヤーのビーム攻撃は制限エリアを通過してボス・弱点に当たる）
+
 	{
 		float px = player.GetX();
 		float py = player.GetY();
@@ -469,7 +672,7 @@ void Boss::Update(Player& player, const Map& map) {
 			float overlapBottom = zoneBottom - py;
 
 			float minOverlap = overlapLeft;
-			int dir = 0; // 0:左へ, 1:右へ, 2:上へ, 3:下へ
+			int dir = 0;
 
 			if (overlapRight < minOverlap) {
 				minOverlap = overlapRight;
@@ -484,6 +687,12 @@ void Boss::Update(Player& player, const Map& map) {
 				dir = 3;
 			}
 
+
+			if (dir == 0) px = zoneLeft - pw;
+			else if (dir == 1) px = zoneRight;
+			else if (dir == 2) py = zoneTop - ph;
+			else if (dir == 3) py = zoneBottom;
+
 			if (dir == 0) {
 				px = zoneLeft - pw;
 			} else if (dir == 1) {
@@ -494,8 +703,6 @@ void Boss::Update(Player& player, const Map& map) {
 				py = zoneBottom;
 			}
 
-			// Player側の座標セッターに合わせて有効化してください
-			// 例: player.SetPosition(px, py);
 			(void)px;
 			(void)py;
 		}
@@ -562,47 +769,36 @@ void Boss::Update(Player& player, const Map& map) {
 
 	// 3. 各種タイマー減少
 	if (damageTimer_ > 0) damageTimer_--;
-	if (weakHitFlashTimer_ > 0) weakHitFlashTimer_--;
-	if (weakHitCooldown_ > 0) weakHitCooldown_--;
-
-	// HPが約5分の3（60%）以下になったらバリアと孤立弱点を展開
-	if (!barrierTriggered_ && hp_ <= (maxHp_ * 3) / 5) {
-		barrierTriggered_ = true;
-		hasBarrier_ = true;
-		barrierTimer_ = 0;
-		weakHp_ = weakMaxHp_;
-		weakHitCooldown_ = 0;
-		weakX_ = weakBaseX_;
-		weakY_ = weakBaseY_;
-		weakPrevX_ = weakX_;
-		weakPrevY_ = weakY_;
+	for (int i = 0; i < weakSpotCount_; i++) {
+		if (weakSpots_[i].hitFlashTimer > 0) weakSpots_[i].hitFlashTimer--;
+		if (weakSpots_[i].hitCooldown > 0) weakSpots_[i].hitCooldown--;
 	}
 
-	// バリア中はマップ上の孤立弱点を動かしつつマップ当たり判定を行う
+	// HP 75% / 50% / 25% 以下で弱点フェーズを1回ずつ発動
+	if (!hasBarrier_) {
+		if (!phase1Triggered_ && hp_ <= (maxHp_ * 3) / 4) {
+			phase1Triggered_ = true;
+			StartWeakPhase(1, player, map);
+		}
+		else if (!phase2Triggered_ && hp_ <= maxHp_ / 2) {
+			phase2Triggered_ = true;
+			StartWeakPhase(2, player, map);
+		}
+		else if (!phase3Triggered_ && hp_ <= maxHp_ / 4) {
+			phase3Triggered_ = true;
+			StartWeakPhase(3, player, map);
+		}
+	}
+
+	// 弱点出現中はマップ上の '2' タイルに固定
 	if (hasBarrier_) {
 		barrierTimer_++;
-
-		float nextX = weakBaseX_;
-		float nextY = weakBaseY_ + std::sinf(static_cast<float>(barrierTimer_) * 0.05f) * 120.0f;
-		if (!IsValidFloat(nextX)) nextX = weakBaseX_;
-		if (!IsValidFloat(nextY)) nextY = weakBaseY_;
-
-		float weakVelX = nextX - weakPrevX_;
-		float weakVelY = nextY - weakPrevY_;
-
-		weakX_ = nextX;
-		if (hasValidMap && weakVelX != 0.0f) {
-			ResolveMapCollisionX(weakX_, weakY_, weakWidth_, weakHeight_, weakVelX, map);
-		}
-
-		weakY_ = nextY;
-		if (hasValidMap && weakVelY != 0.0f) {
-			ResolveMapCollisionY(weakX_, weakY_, weakWidth_, weakHeight_, weakVelY, map);
-		}
-
 		if (hasValidMap) {
-			ResolveOverlapWithMap(weakX_, weakY_, weakWidth_, weakHeight_, map);
+			SyncWeaknessesFromMap(map);
 		}
+
+	}
+	else {
 
 		weakPrevX_ = weakX_;
 		weakPrevY_ = weakY_;
@@ -647,6 +843,45 @@ void Boss::Update(Player& player, const Map& map) {
 
 			const BeamSegment& seg = bullet.segments[j];
 
+			if (hasBarrier_) {
+				bool hitAnySpot = false;
+				for (int w = 0; w < weakSpotCount_; w++) {
+					WeakSpot& spot = weakSpots_[w];
+					if (!spot.isAlive || spot.hitCooldown > 0) {
+						continue;
+					}
+
+					if (CheckSegmentToBox(seg.startX, seg.startY, seg.endX, seg.endY, beamRadius, spot.x, spot.y, spot.width, spot.height)) {
+						int dmg = (j > 0) ? 2 : 1;
+						spot.hp -= dmg;
+						spot.hitFlashTimer = 4;
+						spot.hitCooldown = 4;
+						hitAnySpot = true;
+
+						if (spot.hp <= 0) {
+							spot.hp = 0;
+							spot.isAlive = false;
+							if (hasValidMap) {
+								map.ClearWeaknessTileAtWorldPos(spot.x + spot.width * 0.5f, spot.y + spot.height * 0.5f);
+							}
+						}
+
+						// すべての弱点 '2' を壊し切ったときのみバリア解除＆通常マップ復帰
+						if (GetRemainingWeakCount() <= 0) {
+							hasBarrier_ = false;
+							barrierPhase_ = 0;
+							clearedBarrierCount_++;
+							if (hasValidMap) {
+								map.ClearWeaknessTiles();
+								map.SetPhaseMap(hpPhase_);
+							}
+							mapChangeRequested_ = false;
+						}
+						break;
+					}
+				}
+				if (hitAnySpot) {
+					break;
 			// バリア展開中
 			if (barrierAtShot) {
 
@@ -698,6 +933,7 @@ void Boss::Update(Player& player, const Map& map) {
 
 					hp_ -= player.beamDamage_;
 					damageTimer_ = 2;
+					UpdateBehaviorByHp();
 
 					if (hp_ <= 0) {
 						hp_ = 0;
@@ -728,12 +964,11 @@ void Boss::Draw() {
 
 	float centerY = y_ + height_ / 2.0f;
 
-	// チャージ中・ビーム描画
 	if (state_ == State::Charge) {
 		int warnY = static_cast<int>(centerY - beamHeight_ / 2.0f);
 		Novice::DrawBox(0, warnY, static_cast<int>(x_), static_cast<int>(beamHeight_), 0.0f, 0xFF000044, kFillModeSolid);
 
-		float progress = 1.0f - (static_cast<float>(stateTimer_) / 90.0f);
+		float progress = 1.0f - (static_cast<float>(stateTimer_) / static_cast<float>((std::max)(1, chargeDuration_)));
 		int chargeRadius = static_cast<int>(60.0f * progress);
 		Novice::DrawEllipse(static_cast<int>(x_), static_cast<int>(centerY), chargeRadius, chargeRadius, 0.0f, 0xFFFF00FF, kFillModeSolid);
 	}
@@ -746,7 +981,6 @@ void Boss::Draw() {
 		Novice::DrawBox(0, beamY + beamH / 4, static_cast<int>(x_), beamH / 2, 0.0f, WHITE, kFillModeSolid);
 	}
 
-	// 追尾弾の描画
 	for (int i = 0; i < kMaxHomingBullets; i++) {
 		const HomingBullet& bullet = bullets_[i];
 		if (!bullet.isActive) {
@@ -773,8 +1007,20 @@ void Boss::Draw() {
 		);
 	}
 
-	// ボス本体（被弾中は白、通常は紫）
-	unsigned int color = (damageTimer_ > 0) ? WHITE : 0x8800FFFF;
+	unsigned int color = 0x8800FFFF;
+	if (damageTimer_ > 0) {
+		color = WHITE;
+	}
+	else if (hpPhase_ == 1) {
+		color = 0xAA00FFFF;
+	}
+	else if (hpPhase_ == 2) {
+		color = 0xFF00AAFF;
+	}
+	else if (hpPhase_ == 3) {
+		color = 0xFF2244FF;
+	}
+
 	Novice::DrawBox(
 		static_cast<int>(x_),
 		static_cast<int>(y_),
@@ -796,63 +1042,75 @@ void Boss::Draw() {
 		kFillModeWireFrame
 	);
 
+
+	// マップの全 '2' に配置された弱点＆バリア描画
 	// バリアと孤立弱点の描画
 	if (hasBarrier_) {
-		const float pad = barrierPadding_;
+		const float pad = barrierPadding_ + static_cast<float>(barrierPhase_ - 1) * 6.0f;
+		unsigned int outerBarrierColor = 0x00FFFFFF;
+		if (barrierPhase_ == 2) outerBarrierColor = 0xFFAA00FF;
+		else if (barrierPhase_ == 3) outerBarrierColor = 0xFF2288FF;
+
 		Novice::DrawBox(
 			static_cast<int>(x_ - pad),
 			static_cast<int>(y_ - pad),
 			static_cast<int>(width_ + pad * 2.0f),
 			static_cast<int>(height_ + pad * 2.0f),
 			0.0f,
-			0x00FFFFFF,
-			kFillModeWireFrame
-		);
-		Novice::DrawBox(
-			static_cast<int>(x_ - pad + 4.0f),
-			static_cast<int>(y_ - pad + 4.0f),
-			static_cast<int>(width_ + (pad - 4.0f) * 2.0f),
-			static_cast<int>(height_ + (pad - 4.0f) * 2.0f),
-			0.0f,
-			0x66FFFFAA,
+			outerBarrierColor,
 			kFillModeWireFrame
 		);
 
-		unsigned int weakColor = (weakHitFlashTimer_ > 0) ? WHITE : 0xFFDD00FF;
-		Novice::DrawBox(
-			static_cast<int>(weakX_),
-			static_cast<int>(weakY_),
-			static_cast<int>(weakWidth_),
-			static_cast<int>(weakHeight_),
-			0.0f,
-			weakColor,
-			kFillModeSolid
-		);
-		Novice::DrawBox(
-			static_cast<int>(weakX_ - 3.0f),
-			static_cast<int>(weakY_ - 3.0f),
-			static_cast<int>(weakWidth_ + 6.0f),
-			static_cast<int>(weakHeight_ + 6.0f),
-			0.0f,
-			RED,
-			kFillModeWireFrame
-		);
+		for (int i = 0; i < weakSpotCount_; i++) {
+			const WeakSpot& spot = weakSpots_[i];
+			if (!spot.isAlive) {
+				continue;
+			}
 
-		int weakBarW = static_cast<int>(weakWidth_);
-		int weakBarH = 8;
-		int weakBarX = static_cast<int>(weakX_);
-		int weakBarY = static_cast<int>(weakY_) - 16;
-		float weakRatio = (weakMaxHp_ > 0)
-			? (static_cast<float>(weakHp_) / static_cast<float>(weakMaxHp_))
-			: 0.0f;
-		weakRatio = (std::max)(0.0f, (std::min)(1.0f, weakRatio));
-		int curWeakW = static_cast<int>(static_cast<float>(weakBarW) * weakRatio);
+			unsigned int weakColor = (spot.hitFlashTimer > 0) ? WHITE : 0xFFDD00FF;
+			Novice::DrawBox(
+				static_cast<int>(spot.x),
+				static_cast<int>(spot.y),
+				static_cast<int>(spot.width),
+				static_cast<int>(spot.height),
+				0.0f,
+				weakColor,
+				kFillModeSolid
+			);
+			Novice::DrawBox(
+				static_cast<int>(spot.x - 3.0f),
+				static_cast<int>(spot.y - 3.0f),
+				static_cast<int>(spot.width + 6.0f),
+				static_cast<int>(spot.height + 6.0f),
+				0.0f,
+				RED,
+				kFillModeWireFrame
+			);
 
-		Novice::DrawBox(weakBarX - 2, weakBarY - 2, weakBarW + 4, weakBarH + 4, 0.0f, BLACK, kFillModeSolid);
-		Novice::DrawBox(weakBarX, weakBarY, curWeakW, weakBarH, 0.0f, 0xFFAA00FF, kFillModeSolid);
+			int weakBarW = static_cast<int>(spot.width);
+			int weakBarH = 8;
+			int weakBarX = static_cast<int>(spot.x);
+			int weakBarY = static_cast<int>(spot.y) - 16;
+			float weakRatio = (spot.maxHp > 0)
+				? (static_cast<float>(spot.hp) / static_cast<float>(spot.maxHp))
+				: 0.0f;
+			weakRatio = (std::max)(0.0f, (std::min)(1.0f, weakRatio));
+			int curWeakW = static_cast<int>(static_cast<float>(weakBarW) * weakRatio);
+
+			Novice::DrawBox(weakBarX - 2, weakBarY - 2, weakBarW + 4, weakBarH + 4, 0.0f, BLACK, kFillModeSolid);
+			Novice::DrawBox(weakBarX, weakBarY, curWeakW, weakBarH, 0.0f, 0xFFAA00FF, kFillModeSolid);
+		}
+
+		Novice::ScreenPrintf(
+			680,
+			74,
+			"WEAKNESSES REMAINING: %d / %d (HP %d%% STAGE)",
+			GetRemainingWeakCount(),
+			weakSpotCount_,
+			(barrierPhase_ == 1) ? 75 : (barrierPhase_ == 2) ? 50 : 25
+		);
 	}
 
-	// HPバーの描画（画面上部中央）
 	int barMaxWidth = 800;
 	int barHeight = 24;
 	int barX = (1920 - barMaxWidth) / 2;
@@ -866,6 +1124,12 @@ void Boss::Draw() {
 	int currentBarWidth = static_cast<int>(static_cast<float>(barMaxWidth) * hpRatio);
 	Novice::DrawBox(barX, barY, currentBarWidth, barHeight, 0.0f, RED, kFillModeSolid);
 
-	int thresholdX = barX + (barMaxWidth * 3) / 5;
-	Novice::DrawLine(thresholdX, barY - 4, thresholdX, barY + barHeight + 4, 0xFFD400);
+	int t75X = barX + (barMaxWidth * 3) / 4;
+	int t50X = barX + barMaxWidth / 2;
+	int t25X = barX + barMaxWidth / 4;
+	Novice::DrawLine(t75X, barY - 4, t75X, barY + barHeight + 4, 0xFFD400);
+	Novice::DrawLine(t50X, barY - 4, t50X, barY + barHeight + 4, 0xFFAA00);
+	Novice::DrawLine(t25X, barY - 4, t25X, barY + barHeight + 4, 0xFF4444);
+
+	Novice::ScreenPrintf(barX, barY + barHeight + 8, "BOSS PHASE: %d (HP %d / %d)", hpPhase_ + 1, hp_, maxHp_);
 }

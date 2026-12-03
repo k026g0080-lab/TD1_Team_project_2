@@ -45,6 +45,9 @@ public:
     // 描画
     void Draw();
 
+    // マップ切り替え時に指定量だけ移動
+    void ShiftBy(float offsetX, float offsetY, const Map& map);
+
     // 弾の設定
     static const int kMaxBullets = 100;
 
@@ -78,6 +81,9 @@ public:
     float GetWidth() const { return width_; }
     float GetHeight() const { return height_; }
 
+
+
+private:
     // 被弾時
     void OnHit() {
 
