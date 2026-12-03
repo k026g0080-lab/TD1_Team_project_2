@@ -238,9 +238,6 @@ void Boss::Initialize() {
 		bullets_[i].isActive = false;
 	}
 
-
-	UpdateBehaviorByHp(nullptr);
-
 	attackType_ = AttackType::Bullets;
 	lastAttackType_ = AttackType::Bullets;
 	beamIsSweep_ = false;
@@ -254,8 +251,7 @@ void Boss::Initialize() {
 		whiteTexture_ = Novice::LoadTexture("./NoviceResources/white1x1.png");
 	}
 
-	UpdateBehaviorByHp();
-
+	UpdateBehaviorByHp(nullptr);
 	mapChangeRequested_ = false;
 }
 
@@ -268,26 +264,16 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 	int nextPhase = 0;
 
 	if (hpRatio <= 0.25f) {
-
-		nextPhase = 3;
+		nextPhase = 3; // HP 25%以下
 	}
 	else if (hpRatio <= 0.50f) {
-		nextPhase = 2;
+		nextPhase = 2; // HP 50%以下（25%超）
 	}
 	else if (hpRatio <= 0.75f) {
-		nextPhase = 1;
+		nextPhase = 1; // HP 75%以下（50%超）
 	}
 	else {
-		nextPhase = 0;
-
-		nextPhase = 3; // HP 25%以下
-	} else if (hpRatio <= 0.50f) {
-		nextPhase = 2; // HP 50%以下（25%超）
-	} else if (hpRatio <= 0.75f) {
-		nextPhase = 1; // HP 75%以下（50%超）
-	} else {
 		nextPhase = 0; // HP 100% 〜 75%超
-
 	}
 
 	if (nextPhase != hpPhase_) {
@@ -360,16 +346,13 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 	}
 }
 
-
 // 弱点のサイズをタイルサイズに揃える
 // （座標は StartWeakPhase で配置済み。壊した弱点のタイルは '0' に戻るため、
 //   マップを再スキャンして配列の番号で座標を上書きすると、生き残りの弱点がずれてしまう）
 void Boss::SyncWeaknessesFromMap(const Map& map) {
-	(void)map;
 	if (!IsValidMapConfig()) {
 		return;
 	}
-
 
 	const float chipSize = static_cast<float>(kMapChipSize);
 
@@ -387,15 +370,9 @@ void Boss::SyncWeaknessesFromMap(const Map& map) {
 			}
 			spot.x = static_cast<float>(spot.gridCol) * chipSize;
 			spot.y = static_cast<float>(spot.gridRow) * chipSize;
-			spot.width = chipSize;
-			spot.height = chipSize;
 		}
-
-	float chipSize = static_cast<float>(kMapChipSize);
-	for (int i = 0; i < weakSpotCount_; i++) {
-		weakSpots_[i].width = chipSize;
-		weakSpots_[i].height = chipSize;
-
+		spot.width = chipSize;
+		spot.height = chipSize;
 	}
 }
 
@@ -489,9 +466,11 @@ void Boss::StartWeakPhase(int phase, Player& player, Map& map) {
 
 	if (phase == 1) {
 		weakMaxHpPerSpot_ = 35;
-	} else if (phase == 2) {
+	}
+	else if (phase == 2) {
 		weakMaxHpPerSpot_ = 45;
-	} else {
+	}
+	else {
 		weakMaxHpPerSpot_ = 55;
 	}
 
@@ -530,7 +509,6 @@ void Boss::StartWeakPhase(int phase, Player& player, Map& map) {
 	mapChangeRequested_ = false;
 	(void)player;
 }
-
 
 void Boss::CancelHomingBulletsByBeam(const Player& player, float beamHalfWidth) {
 	const int maxSegs = static_cast<int>(
@@ -850,7 +828,6 @@ void Boss::Update(Player& player, Map& map) {
 
 	const bool hasValidMap = IsValidMapConfig();
 
-
 	// マップが切り替わったら棘・爆弾を消す（プレイヤーがワープするため）
 	if (map.GetShiftCount() != lastShiftCount_) {
 		lastShiftCount_ = map.GetShiftCount();
@@ -869,7 +846,8 @@ void Boss::Update(Player& player, Map& map) {
 			if (x_ < minX_) {
 				x_ = minX_;
 				speedX_ = std::abs(speedX_);
-			} else if (x_ + width_ > maxX_) {
+			}
+			else if (x_ + width_ > maxX_) {
 				x_ = maxX_ - width_;
 				speedX_ = -std::abs(speedX_);
 			}
@@ -883,12 +861,8 @@ void Boss::Update(Player& player, Map& map) {
 		if (y_ < 100.0f) {
 			y_ = 100.0f;
 			speedY_ = std::abs(speedY_);
-
 		}
 		else if (y_ + height_ > 900.0f) {
-
-		} else if (y_ + height_ > 900.0f) {
-
 			y_ = 900.0f - height_;
 			speedY_ = -std::abs(speedY_);
 		}
@@ -935,7 +909,6 @@ void Boss::Update(Player& player, Map& map) {
 		}
 		break;
 	}
-
 
 	// プレイヤーがボスのそばに行けないように接近制限エリアから押し戻す
 	{
@@ -1058,22 +1031,6 @@ void Boss::Update(Player& player, Map& map) {
 		if (weakSpots_[i].hitCooldown > 0) weakSpots_[i].hitCooldown--;
 	}
 
-
-	if (!hasBarrier_) {
-		if (!phase1Triggered_ && hp_ <= (maxHp_ * 3) / 4) {
-			phase1Triggered_ = true;
-			StartWeakPhase(1, player, map);
-		}
-		else if (!phase2Triggered_ && hp_ <= maxHp_ / 2) {
-			phase2Triggered_ = true;
-			StartWeakPhase(2, player, map);
-		}
-		else if (!phase3Triggered_ && hp_ <= maxHp_ / 4) {
-			phase3Triggered_ = true;
-			StartWeakPhase(3, player, map);
-		}
-	}
-
 	// HP 75% / 50% / 25% 以下で弱点フェーズを1回ずつ発動
 	TryStartWeakPhase(player, map);
 
@@ -1082,11 +1039,8 @@ void Boss::Update(Player& player, Map& map) {
 		if (hasValidMap) {
 			SyncWeaknessesFromMap(map);
 		}
-
 	}
 	else {
-
-	} else {
 		barrierTimer_ = 0;
 	}
 
@@ -1161,13 +1115,9 @@ void Boss::Update(Player& player, Map& map) {
 					j = segCount;
 					break;
 				}
-
 			}
 			else {
-
-			} else {
 				// ボス本体との当たり判定
-
 				bool isHit = CheckSegmentToBox(
 					seg.startX,
 					seg.startY,
@@ -1251,11 +1201,14 @@ void Boss::Draw() {
 	unsigned int color = 0x8800FFFF;
 	if (damageTimer_ > 0) {
 		color = WHITE;
-	} else if (hpPhase_ == 1) {
+	}
+	else if (hpPhase_ == 1) {
 		color = 0xAA00FFFF;
-	} else if (hpPhase_ == 2) {
+	}
+	else if (hpPhase_ == 2) {
 		color = 0xFF00AAFF;
-	} else if (hpPhase_ == 3) {
+	}
+	else if (hpPhase_ == 3) {
 		color = 0xFF2244FF;
 	}
 
@@ -1278,7 +1231,6 @@ void Boss::Draw() {
 		0xFF444466,
 		kFillModeWireFrame
 	);
-
 
 	if (hasBarrier_) {
 		const float pad = barrierPadding_ + static_cast<float>(barrierPhase_ - 1) * 6.0f;
@@ -1480,7 +1432,8 @@ void Boss::UpdateBulletAttack(Player& player) {
 		// HP50%以降は同じ弾幕をもう1回すぐ撃つ（2連射）
 		repeatPending_ = (hpPhase_ >= 2) ? 1 : 0;
 		repeatTimer_ = kBulletRepeatGap;
-	} else if (repeatPending_ > 0) {
+	}
+	else if (repeatPending_ > 0) {
 		repeatTimer_--;
 		if (repeatTimer_ <= 0) {
 			FireBulletVolley(player);
@@ -1705,7 +1658,8 @@ void Boss::UpdateBombs(Player& player, const Map& map) {
 		float edgeX = nextX + ((bomb.velocityX > 0.0f) ? bomb.radius : -bomb.radius);
 		if (!inWall && map.IsSolidWorld(edgeX, bomb.y)) {
 			bomb.velocityX = -bomb.velocityX;
-		} else {
+		}
+		else {
 			bomb.x = nextX;
 		}
 
@@ -1713,7 +1667,8 @@ void Boss::UpdateBombs(Player& player, const Map& map) {
 		float edgeY = nextY + ((bomb.velocityY > 0.0f) ? bomb.radius : -bomb.radius);
 		if (!inWall && map.IsSolidWorld(bomb.x, edgeY)) {
 			bomb.velocityY = -bomb.velocityY;
-		} else {
+		}
+		else {
 			bomb.y = nextY;
 		}
 
@@ -1826,7 +1781,8 @@ void Boss::DrawBeamEffects() const {
 			float angle = kPi + startOffset;
 			DrawThickSegment(x_, centerY, x_ + std::cos(angle) * kBeamLength, centerY + std::sin(angle) * kBeamLength,
 				beamHeight_, whiteTexture_, 0xFF000044);
-		} else {
+		}
+		else {
 			int warnY = static_cast<int>(centerY - beamHeight_ / 2.0f);
 			Novice::DrawBox(0, warnY, static_cast<int>(x_), static_cast<int>(beamHeight_), 0.0f, 0xFF000044, kFillModeSolid);
 		}
@@ -1892,7 +1848,8 @@ void Boss::DrawBombs() const {
 		bool blink = false;
 		if (bomb.timer < 120) {
 			blink = (bomb.timer / 4) % 2 == 0;
-		} else if (bomb.timer < 240) {
+		}
+		else if (bomb.timer < 240) {
 			blink = (bomb.timer / 10) % 2 == 0;
 		}
 

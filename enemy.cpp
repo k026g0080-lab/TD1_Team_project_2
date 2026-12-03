@@ -30,6 +30,8 @@ namespace {
 		float dx = px - closestX;
 		float dy = py - closestY;
 		return dx * dx + dy * dy;
+	}
+
 	// 点 (px, py) から線分 (x1, y1)-(x2, y2) までの最短距離
 	float DistancePointToSegment(float px, float py, float x1, float y1, float x2, float y2) {
 		float dx = x2 - x1;
@@ -257,12 +259,10 @@ void Enemy::Update(Player& player) {
 	// --------------------------------
 	// プレイヤーのビームで敵の弾を消す
 	// --------------------------------
-
 	{
 		const float beamRadius = 10.0f;
 
 		for (int i = 0; i < Player::kMaxBullets; i++) {
-
 			const Bullet& shot = player.bullets_[i];
 
 			if (!shot.isActive || !shot.isNewShot) {
@@ -275,7 +275,6 @@ void Enemy::Update(Player& player) {
 				));
 
 			for (int k = 0; k < kMaxBullets; k++) {
-
 				EnemyBullet& bullet = bullets_[k];
 
 				if (!bullet.isActive) {
@@ -283,7 +282,6 @@ void Enemy::Update(Player& player) {
 				}
 
 				for (int j = 0; j < segCount; j++) {
-
 					const BeamSegment& seg = shot.segments[j];
 
 					float dist = DistancePointToSegment(

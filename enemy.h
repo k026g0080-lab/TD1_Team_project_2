@@ -14,7 +14,6 @@ public:
 		return isAlive_;
 	}
 
-
 	// 生成に失敗した敵などを無効にする
 	void Disable() {
 		isAlive_ = false;
@@ -52,17 +51,17 @@ private:
 
 	// 攻撃用の弾
 	struct EnemyBullet {
-		float x;
-		float y;
-		float velocityX;
-		float velocityY;
-		float radius;
-		bool isActive;
+		float x = 0.0f;
+		float y = 0.0f;
+		float velocityX = 0.0f;
+		float velocityY = 0.0f;
+		float radius = 12.0f;
+		bool isActive = false;
 	};
 
 	static const int kMaxBullets = 5;
 
-	EnemyBullet bullets_[kMaxBullets] = {};
+	EnemyBullet bullets_[kMaxBullets]{};
 
 	// 攻撃設定
 	float bulletSpeed_ = 6.0f;

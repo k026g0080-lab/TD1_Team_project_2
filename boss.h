@@ -65,7 +65,6 @@ private:
 	void StartWeakPhase(int phase, Player& player, Map& map);
 	void SyncWeaknessesFromMap(const Map& map);
 
-
 	// HPが閾値（75% / 50% / 25%）を下回っていれば弱点フェーズを開始する。開始したら true
 	bool TryStartWeakPhase(Player& player, Map& map);
 
@@ -78,7 +77,6 @@ private:
 	void ResolveOverlapWithMap(float& boxX, float& boxY, float boxW, float boxH, const Map& map);
 	void CancelHomingBulletsByBeam(const Player& player, float beamHalfWidth);
 	void SanitizeState();
-
 
 	// ===== 攻撃パターン =====
 	// 攻撃の種類（Normal → 攻撃 → Cooldown の「攻撃」の中身）
@@ -196,7 +194,6 @@ private:
 	int barrierTimer_ = 0;
 	float barrierPadding_ = 24.0f;
 
-
 	float barrierPlayerSpawnX_ = 180.0f;
 	float barrierPlayerSpawnY_ = 520.0f;
 
@@ -204,7 +201,7 @@ private:
 	float rightSpawnY_ = 400.0f;
 
 	// マップの '2' に配置される複数弱点
-	WeakSpot weakSpots_[kMaxWeakSpots] = {};
+	WeakSpot weakSpots_[kMaxWeakSpots]{};
 	int weakSpotCount_ = 0;
 	int weakMaxHpPerSpot_ = 40;
 
@@ -226,7 +223,7 @@ private:
 	};
 
 	static const int kMaxHomingBullets = 64;
-	HomingBullet bullets_[kMaxHomingBullets] = {};
+	HomingBullet bullets_[kMaxHomingBullets]{};
 
 	float bulletSpeed_ = 8.0f;
 	float bulletRadius_ = 20.0f;
@@ -251,13 +248,13 @@ private:
 	bool sweepFromAbove_ = true; // true:斜め上から / false:斜め下から
 
 	// 棘用
-	Spike spikes_[kMaxSpikes] = {};
+	Spike spikes_[kMaxSpikes]{};
 	int spikeRemaining_ = 0;   // これから生やす回数
 	int spikeSpawnTimer_ = 0;  // 次に生やすまでのフレーム
 
 	// 爆弾用
-	Bomb bombs_[kMaxBombs] = {};
-	Explosion explosions_[kMaxExplosions] = {};
+	Bomb bombs_[kMaxBombs]{};
+	Explosion explosions_[kMaxExplosions]{};
 
 	// マップ切り替え検知・描画用テクスチャ
 	int lastShiftCount_ = -1;

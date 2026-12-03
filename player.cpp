@@ -81,15 +81,20 @@ void Player::WarpToLeftSafePosition(const Map& map, float spawnX, float spawnY) 
 					found = true;
 					break;
 				}
-void Player::ShiftBy(float offsetX, float offsetY, const Map& map) {
-	x_ = std::clamp(x_ + offsetX, 0.0f, 1920.0f - width_);
-	y_ = std::clamp(y_ + offsetY, 0.0f, 1080.0f - height_);
+			}
+		}
+
+		if (!found) {
+			map.ResolveOverlap(candidateX, candidateY, width_, height_);
+			candidateX = std::clamp(candidateX, 32.0f, 1920.0f - width_ - 32.0f);
+			candidateY = std::clamp(candidateY, 80.0f, 1080.0f - height_ - 32.0f);
+		}
+	}
+
+	x_ = candidateX;
+	y_ = candidateY;
 	velocityY_ = 0.0f;
 	isGround_ = false;
-
-	map.ResolveOverlap(x_, y_, width_, height_);
-	x_ = std::clamp(x_, 0.0f, 1920.0f - width_);
-	y_ = std::clamp(y_, 0.0f, 1080.0f - height_);
 }
 
 void Player::WarpToLeftArea(const Map& map, float targetX, float targetY) {
@@ -129,15 +134,12 @@ void Player::WarpToLeftArea(const Map& map, float targetX, float targetY) {
 		}
 
 		if (!found) {
-
-			map.ResolveOverlap(candidateX, candidateY, width_, height_);
-			candidateX = std::clamp(candidateX, 32.0f, 1920.0f - width_ - 32.0f);
-			candidateY = std::clamp(candidateY, 80.0f, 1080.0f - height_ - 32.0f);
+			map.ResolveOverlap(nextX, nextY, width_, height_);
 		}
 	}
 
-	x_ = candidateX;
-	y_ = candidateY;
+	x_ = std::clamp(nextX, 0.0f, 1920.0f - width_);
+	y_ = std::clamp(nextY, 0.0f, 1080.0f - height_);
 	velocityY_ = 0.0f;
 	isGround_ = false;
 }
@@ -157,17 +159,6 @@ void Player::ShiftBy(float offsetX, float offsetY, const Map& map) {
 	x_ = std::clamp(x_, 0.0f, 1920.0f - width_);
 	y_ = std::clamp(y_, 0.0f, 1080.0f - height_);
 }
-
-			map.ResolveOverlap(nextX, nextY, width_, height_);
-		}
-	}
-
-	x_ = std::clamp(nextX, 0.0f, 1920.0f - width_);
-	y_ = std::clamp(nextY, 0.0f, 1080.0f - height_);
-	velocityY_ = 0.0f;
-	isGround_ = false;
-}
- 
 
 // 更新
 void Player::Update(
@@ -573,10 +564,7 @@ void Player::Draw() {
 	int hpBarY = 50;
 	int hpBarWidth = 300;
 	int hpBarHeight = 30;
-	float hpRate = static_cast<float>(hp_) / maxHp_;
-
-
-	float hpRate = static_cast<float>(hp_) / maxHp_;
+	float hpRate = (maxHp_ > 0) ? (static_cast<float>(hp_) / static_cast<float>(maxHp_)) : 0.0f;
 
 	Novice::DrawBox(
 		hpBarX,
