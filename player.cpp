@@ -29,11 +29,7 @@ void Player::Initialize() {
 
 	shotTimer_ = 0;
 	isDead_ = false;
-
-	// HPの初期化
 	hp_ = maxHp_;
-
-	// 無敵時間の初期化
 	invincibleTimer_ = 0;
 
 	beamTexture_ = Novice::LoadTexture("./NoviceResources/white1x1.png");
@@ -97,6 +93,53 @@ void Player::WarpToLeftSafePosition(const Map& map, float spawnX, float spawnY) 
 
 	x_ = candidateX;
 	y_ = candidateY;
+	velocityY_ = 0.0f;
+	isGround_ = false;
+}
+
+void Player::WarpToLeftArea(const Map& map, float targetX, float targetY) {
+	float nextX = std::clamp(targetX, static_cast<float>(kMapChipSize), 1920.0f - width_ - static_cast<float>(kMapChipSize));
+	float nextY = std::clamp(targetY, static_cast<float>(kMapChipSize * 2), 1080.0f - height_ - static_cast<float>(kMapChipSize * 2));
+
+	auto isAreaFree = [&](float testX, float testY) {
+		float left = testX + 2.0f;
+		float right = testX + width_ - 2.0f;
+		float top = testY + 2.0f;
+		float bottom = testY + height_ - 2.0f;
+
+		return !map.IsSolidWorld(left, top) &&
+			!map.IsSolidWorld(right, top) &&
+			!map.IsSolidWorld(left, bottom) &&
+			!map.IsSolidWorld(right, bottom);
+		};
+
+	if (!isAreaFree(nextX, nextY)) {
+		bool found = false;
+		const float step = static_cast<float>(kMapChipSize) * 0.5f;
+
+		for (int offsetStep = 1; offsetStep <= 20; ++offsetStep) {
+			float upY = nextY - step * static_cast<float>(offsetStep);
+			if (upY >= static_cast<float>(kMapChipSize * 2) && isAreaFree(nextX, upY)) {
+				nextY = upY;
+				found = true;
+				break;
+			}
+
+			float downY = nextY + step * static_cast<float>(offsetStep);
+			if (downY + height_ <= 1080.0f - static_cast<float>(kMapChipSize * 2) && isAreaFree(nextX, downY)) {
+				nextY = downY;
+				found = true;
+				break;
+			}
+		}
+
+		if (!found) {
+			map.ResolveOverlap(nextX, nextY, width_, height_);
+		}
+	}
+
+	x_ = std::clamp(nextX, 0.0f, 1920.0f - width_);
+	y_ = std::clamp(nextY, 0.0f, 1080.0f - height_);
 	velocityY_ = 0.0f;
 	isGround_ = false;
 }
@@ -335,7 +378,6 @@ void Player::Update(
 					bool hitScreenEdge = false;
 
 					int hitEnemyIndex = -1;
-
 					float traveled = 0.0f;
 
 					while (traveled < remainingRange) {
@@ -446,7 +488,6 @@ void Player::Update(
 		}
 
 		bullets_[i].timer--;
-
 		if (bullets_[i].timer <= 0) {
 			bullets_[i].isActive = false;
 		}
@@ -523,7 +564,6 @@ void Player::Draw() {
 	int hpBarY = 50;
 	int hpBarWidth = 300;
 	int hpBarHeight = 30;
-
 	float hpRate = static_cast<float>(hp_) / maxHp_;
 
 	Novice::DrawBox(

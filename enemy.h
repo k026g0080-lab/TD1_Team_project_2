@@ -14,6 +14,14 @@ public:
 		return isAlive_;
 	}
 
+	// 生成に失敗した敵などを無効にする
+	void Disable() {
+		isAlive_ = false;
+		for (int i = 0; i < kMaxBullets; i++) {
+			bullets_[i].isActive = false;
+		}
+	}
+
 	// 指定座標が敵の内部にあるか調べる
 	bool ContainsPoint(float x, float y) const {
 		return isAlive_ &&

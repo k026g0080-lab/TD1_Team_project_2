@@ -1,31 +1,32 @@
 #pragma once
 #include "map.h"
+#include <algorithm>
+
 class Enemy;
 
 struct BeamSegment {
-	float startX;
-	float startY;
-
-	float endX;
-	float endY;
+	float startX = 0.0f;
+	float startY = 0.0f;
+	float endX = 0.0f;
+	float endY = 0.0f;
 };
 
 struct Bullet {
 	static const int kMaxReflections = 5;
 
 	// 最初のビーム + 反射後の5本
-	BeamSegment segments[kMaxReflections + 1];
+	BeamSegment segments[kMaxReflections + 1] = {};
 
 	// 実際に使用している線分の数
-	int segmentCount;
+	int segmentCount = 0;
 
 	// 表示時間
-	int timer;
+	int timer = 0;
 
 	// 発射したフレームかどうか
 	bool isNewShot = false;
 
-	bool isActive;
+	bool isActive = false;
 };
 
 class Player {
@@ -51,6 +52,15 @@ public:
 	// マップ切り替え時に左側エリアの安全な空き位置へ移動（スタック防止）
 	void WarpToLeftSafePosition(const Map& map, float spawnX = 180.0f, float spawnY = 500.0f);
 
+	// マップ切り替え時に左エリアへワープ
+	void WarpToLeftArea(const Map& map, float targetX = 180.0f, float targetY = 500.0f);
+
+	// 座標設定（ボス接近制限押し戻し用）
+	void SetPosition(float x, float y) {
+		x_ = std::clamp(x, 0.0f, 1920.0f - width_);
+		y_ = std::clamp(y, 0.0f, 1080.0f - height_);
+	}
+
 	// 被弾時
 	void OnHit() {
 		if (invincibleTimer_ > 0 || isDead_) {
@@ -71,7 +81,6 @@ public:
 
 	// 弾の設定
 	static const int kMaxBullets = 100;
-
 	Bullet bullets_[kMaxBullets] = {};
 
 	// ビームの最大射程
