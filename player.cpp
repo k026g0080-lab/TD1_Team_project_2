@@ -10,7 +10,6 @@
 // 初期化
 // ==========================================
 void Player::Initialize() {
-
 	x_ = 200.0f;
 	y_ = 500.0f;
 
@@ -29,32 +28,70 @@ void Player::Initialize() {
 	}
 
 	shotTimer_ = 0;
-
 	isDead_ = false;
-
-	isDead_ = false;
-
-	// HPの初期化
 	hp_ = maxHp_;
-
-	// 無敵時間の初期化
 	invincibleTimer_ = 0;
 
 	beamTexture_ = Novice::LoadTexture("./NoviceResources/white1x1.png");
 }
 
-
 void Player::ShiftBy(float offsetX, float offsetY, const Map& map) {
-    x_ = std::clamp(x_ + offsetX, 0.0f, 1920.0f - width_);
-    y_ = std::clamp(y_ + offsetY, 0.0f, 1080.0f - height_);
-    velocityY_ = 0.0f;
-    isGround_ = false;
+	x_ = std::clamp(x_ + offsetX, 0.0f, 1920.0f - width_);
+	y_ = std::clamp(y_ + offsetY, 0.0f, 1080.0f - height_);
+	velocityY_ = 0.0f;
+	isGround_ = false;
 
-    map.ResolveOverlap(x_, y_, width_, height_);
-    x_ = std::clamp(x_, 0.0f, 1920.0f - width_);
-    y_ = std::clamp(y_, 0.0f, 1080.0f - height_);
+	map.ResolveOverlap(x_, y_, width_, height_);
+	x_ = std::clamp(x_, 0.0f, 1920.0f - width_);
+	y_ = std::clamp(y_, 0.0f, 1080.0f - height_);
 }
 
+void Player::WarpToLeftArea(const Map& map, float targetX, float targetY) {
+	float nextX = std::clamp(targetX, static_cast<float>(kMapChipSize), 1920.0f - width_ - static_cast<float>(kMapChipSize));
+	float nextY = std::clamp(targetY, static_cast<float>(kMapChipSize * 2), 1080.0f - height_ - static_cast<float>(kMapChipSize * 2));
+
+	auto isAreaFree = [&](float testX, float testY) {
+		float left = testX + 2.0f;
+		float right = testX + width_ - 2.0f;
+		float top = testY + 2.0f;
+		float bottom = testY + height_ - 2.0f;
+
+		return !map.IsSolidWorld(left, top) &&
+			!map.IsSolidWorld(right, top) &&
+			!map.IsSolidWorld(left, bottom) &&
+			!map.IsSolidWorld(right, bottom);
+		};
+
+	if (!isAreaFree(nextX, nextY)) {
+		bool found = false;
+		const float step = static_cast<float>(kMapChipSize) * 0.5f;
+
+		for (int offsetStep = 1; offsetStep <= 20; ++offsetStep) {
+			float upY = nextY - step * static_cast<float>(offsetStep);
+			if (upY >= static_cast<float>(kMapChipSize * 2) && isAreaFree(nextX, upY)) {
+				nextY = upY;
+				found = true;
+				break;
+			}
+
+			float downY = nextY + step * static_cast<float>(offsetStep);
+			if (downY + height_ <= 1080.0f - static_cast<float>(kMapChipSize * 2) && isAreaFree(nextX, downY)) {
+				nextY = downY;
+				found = true;
+				break;
+			}
+		}
+
+		if (!found) {
+			map.ResolveOverlap(nextX, nextY, width_, height_);
+		}
+	}
+
+	x_ = std::clamp(nextX, 0.0f, 1920.0f - width_);
+	y_ = std::clamp(nextY, 0.0f, 1080.0f - height_);
+	velocityY_ = 0.0f;
+	isGround_ = false;
+}
 
 // 更新
 void Player::Update(
@@ -64,7 +101,6 @@ void Player::Update(
 	Enemy enemies[],
 	int enemyCount
 ) {
-
 	// 発射フラグをリセット
 	for (int i = 0; i < kMaxBullets; i++) {
 		bullets_[i].isNewShot = false;
@@ -80,7 +116,7 @@ void Player::Update(
 		velocityY_ = 0.0f;
 	}
 
-	//入力の取得
+	// 入力の取得
 	int lStickX = 0;
 	int lStickY = 0;
 	Novice::GetAnalogInputLeft(0, &lStickX, &lStickY);
@@ -105,32 +141,26 @@ void Player::Update(
 	}
 
 	x_ += moveX;
-
-	// 画面外に出ないようにする
 	x_ = std::clamp(x_, 0.0f, 1920.0f - width_);
 
-	// 上下ギリギリで床・天井に引っかからないよう 1.0f だけ内側にマージンを取る
 	float topY = y_ + 1.0f;
 	float midY = y_ + height_ / 2.0f;
 	float bottomY = y_ + height_ - 1.0f;
 
 	if (moveX > 0.0f) {
-		// 右移動中：右辺の 上・中・下 をチェック
 		float rightX = x_ + width_;
 		if (map.IsSolidWorld(rightX, topY) ||
 			map.IsSolidWorld(rightX, midY) ||
 			map.IsSolidWorld(rightX, bottomY)) {
-
 			int mapX = static_cast<int>(std::floor(rightX / kMapChipSize));
 			x_ = static_cast<float>(mapX * kMapChipSize) - width_;
 		}
-	} else if (moveX < 0.0f) {
-		// 左移動中：左辺の 上・中・下 をチェック
+	}
+	else if (moveX < 0.0f) {
 		float leftX = x_;
 		if (map.IsSolidWorld(leftX, topY) ||
 			map.IsSolidWorld(leftX, midY) ||
 			map.IsSolidWorld(leftX, bottomY)) {
-
 			int mapX = static_cast<int>(std::floor(leftX / kMapChipSize));
 			x_ = static_cast<float>((mapX + 1) * kMapChipSize);
 		}
@@ -153,29 +183,25 @@ void Player::Update(
 	float rightX = x_ + width_ - 1.0f;
 
 	if (velocityY_ >= 0.0f) {
-		// 落下中・接地中：下辺の 左・中・右 をチェック
 		float footY = y_ + height_;
 		if (map.IsSolidWorld(leftX, footY) ||
 			map.IsSolidWorld(midX, footY) ||
 			map.IsSolidWorld(rightX, footY)) {
-
-			// 着地した地面の上端を取得
 			int mapY = static_cast<int>(std::floor(footY / kMapChipSize));
 			y_ = static_cast<float>(mapY * kMapChipSize) - height_;
 
 			velocityY_ = 0.0f;
 			isGround_ = true;
-		} else {
+		}
+		else {
 			isGround_ = false;
 		}
-	} else {
-		// ジャンプ上昇中：上辺の 左・中・右 をチェック（天井判定）
+	}
+	else {
 		float headY = y_;
 		if (map.IsSolidWorld(leftX, headY) ||
 			map.IsSolidWorld(midX, headY) ||
 			map.IsSolidWorld(rightX, headY)) {
-
-			// 当たった天井の下端に合わせる
 			int mapY = static_cast<int>(std::floor(headY / kMapChipSize));
 			y_ = static_cast<float>((mapY + 1) * kMapChipSize);
 
@@ -183,7 +209,6 @@ void Player::Update(
 		}
 	}
 
-	// 画面上端
 	if (y_ < 0.0f) {
 		y_ = 0.0f;
 		velocityY_ = 0.0f;
@@ -193,12 +218,11 @@ void Player::Update(
 	// 3. 照準の操作
 	// -----------------------------------------
 	if (isMouseWarped_) {
-		// カーソルを中央へ戻した直後のフレームは、新しい中央座標を基準として記憶するだけにする
 		preMouseX_ = mouseX;
 		preMouseY_ = mouseY;
 		isMouseWarped_ = false;
-	} else {
-		// 前フレームからの移動量だけを照準に足す
+	}
+	else {
 		int deltaMouseX = mouseX - preMouseX_;
 		int deltaMouseY = mouseY - preMouseY_;
 
@@ -210,19 +234,17 @@ void Player::Update(
 		preMouseX_ = mouseX;
 		preMouseY_ = mouseY;
 
-		// 見えないカーソルが画面端（端から150px以内）に近づいたら中央へ戻す
 		if (mouseX < 150 || mouseX > 1770 || mouseY < 150 || mouseY > 930) {
 			HWND hwnd = GetActiveWindow();
 			if (hwnd != nullptr) {
 				POINT pt = { 960, 540 };
 				ClientToScreen(hwnd, &pt);
 				SetCursorPos(pt.x, pt.y);
-				isMouseWarped_ = true; // 次の1フレームはワープ後の座標合わせに使う
+				isMouseWarped_ = true;
 			}
 		}
 	}
 
-	// 右スティックの傾きで照準を移動（デッドゾーン: 10000）
 	if (std::abs(rStickX) > 10000) {
 		aimX_ += (rStickX / 32767.0f) * aimSpeed_;
 	}
@@ -230,7 +252,6 @@ void Player::Update(
 		aimY_ += (rStickY / 32767.0f) * aimSpeed_;
 	}
 
-	// 照準を画面内に制限（1920x1080）
 	aimX_ = std::clamp(aimX_, 0.0f, 1920.0f);
 	aimY_ = std::clamp(aimY_, 0.0f, 1080.0f);
 
@@ -242,11 +263,9 @@ void Player::Update(
 	}
 
 	if ((Novice::IsPressMouse(0) || Novice::IsPressButton(0, kPadButton9)) && shotTimer_ <= 0) {
-
 		float centerX = x_ + width_ / 2.0f;
 		float centerY = y_ + height_ / 2.0f;
 
-		// 緑の照準（aimX_, aimY_）の方向へ撃つ
 		float directionX = aimX_ - centerX;
 		float directionY = aimY_ - centerY;
 
@@ -256,13 +275,10 @@ void Player::Update(
 		);
 
 		if (length > 0.0f) {
-
-			// 正規化
 			directionX /= length;
 			directionY /= length;
 
 			for (int i = 0; i < kMaxBullets; i++) {
-
 				if (bullets_[i].isActive) {
 					continue;
 				}
@@ -272,8 +288,6 @@ void Player::Update(
 				bullet.segmentCount = 0;
 				bullet.timer = beamDuration_;
 				bullet.isActive = true;
-
-				// 発射した瞬間だけtrue
 				bullet.isNewShot = true;
 
 				float currentX = centerX;
@@ -282,9 +296,7 @@ void Player::Update(
 				float remainingRange = beamRange_;
 				int reflectionCount = 0;
 
-				// 最大反射回数までループ
 				while (bullet.segmentCount < Bullet::kMaxReflections + 1) {
-
 					BeamSegment& segment = bullet.segments[bullet.segmentCount];
 
 					segment.startX = currentX;
@@ -297,12 +309,9 @@ void Player::Update(
 					bool hitScreenEdge = false;
 
 					int hitEnemyIndex = -1;
-
 					float traveled = 0.0f;
 
-					// ビームの進行方向を調べる
 					while (traveled < remainingRange) {
-
 						float step = 2.0f;
 						if (step > remainingRange - traveled) {
 							step = remainingRange - traveled;
@@ -311,22 +320,18 @@ void Player::Update(
 						float nextX = currentX + directionX * step;
 						float nextY = currentY + directionY * step;
 
-						// 画面外なら終了
 						if (nextX < 0.0f || nextX >= 1920.0f ||
 							nextY < 0.0f || nextY >= 1080.0f) {
 							hitScreenEdge = true;
 							break;
 						}
 
-						// 壁との当たり判定
 						if (map.IsSolidWorld(nextX, nextY)) {
 							hitWall = true;
 							break;
 						}
 
-						// 敵との当たり判定
 						for (int enemyIndex = 0; enemyIndex < enemyCount; enemyIndex++) {
-
 							if (enemies[enemyIndex].ContainsPoint(nextX, nextY)) {
 								hitEnemy = true;
 								hitEnemyIndex = enemyIndex;
@@ -347,21 +352,16 @@ void Player::Update(
 					}
 
 					bullet.segmentCount++;
-
-					// 反射するたびに射程をリセット
 					remainingRange = beamRange_;
 
-					// 画面外、または射程終了
 					if (hitScreenEdge || (!hitWall && !hitEnemy)) {
 						break;
 					}
 
-					// 最大反射回数に達したら終了
 					if (reflectionCount >= maxReflections_) {
 						break;
 					}
 
-					// X方向とY方向の衝突を確認
 					bool hitX = map.IsSolidWorld(
 						currentX + directionX * 2.0f,
 						currentY
@@ -372,9 +372,7 @@ void Player::Update(
 						currentY + directionY * 2.0f
 					);
 
-					// 敵に当たった場合
 					if (hitEnemyIndex >= 0) {
-
 						if (enemies[hitEnemyIndex].ContainsPoint(
 							currentX + directionX * 2.0f,
 							currentY
@@ -390,7 +388,6 @@ void Player::Update(
 						}
 					}
 
-					// 反射
 					if (hitX) {
 						directionX *= -1.0f;
 					}
@@ -417,15 +414,11 @@ void Player::Update(
 	// 5. ビームの更新
 	// -----------------------------------------
 	for (int i = 0; i < kMaxBullets; i++) {
-
 		if (!bullets_[i].isActive) {
 			continue;
 		}
 
-		// 表示時間を減らす
 		bullets_[i].timer--;
-
-		// 時間切れで消す
 		if (bullets_[i].timer <= 0) {
 			bullets_[i].isActive = false;
 		}
@@ -434,11 +427,7 @@ void Player::Update(
 
 // 描画
 void Player::Draw() {
-
-	
-	// プレイヤー本体
 	if (invincibleTimer_ == 0 || invincibleTimer_ % 10 < 5) {
-
 		Novice::DrawBox(
 			static_cast<int>(x_),
 			static_cast<int>(y_),
@@ -450,34 +439,22 @@ void Player::Draw() {
 		);
 	}
 
-	
-	
-
-	// 照準
 	Novice::DrawEllipse(
 		static_cast<int>(aimX_),
 		static_cast<int>(aimY_),
 		10, 10, 0.0f, GREEN, kFillModeSolid
 	);
 
-	// ビームの描画
 	for (int i = 0; i < kMaxBullets; i++) {
-
 		if (!bullets_[i].isActive) {
 			continue;
 		}
 
 		Bullet& bullet = bullets_[i];
-
-		// 残り時間の割合
 		float t = static_cast<float>(bullet.timer) / beamDuration_;
-
-		// 徐々に細くなる
 		float width = beamWidth_ * t;
 
-		// 反射した線分をすべて描画
 		for (int j = 0; j < bullet.segmentCount; j++) {
-
 			BeamSegment& segment = bullet.segments[j];
 
 			float dx = segment.endX - segment.startX;
@@ -488,7 +465,6 @@ void Player::Draw() {
 				continue;
 			}
 
-			// 垂直方向
 			float normalX = -dy / length;
 			float normalY = dx / length;
 			float halfWidth = width / 2.0f;
@@ -514,17 +490,13 @@ void Player::Draw() {
 			);
 		}
 	}
-	// HPゲージの設定
+
 	int hpBarX = 50;
 	int hpBarY = 50;
 	int hpBarWidth = 300;
 	int hpBarHeight = 30;
+	float hpRate = static_cast<float>(hp_) / maxHp_;
 
-	// HPの残り割合
-	float hpRate =
-		static_cast<float>(hp_) / maxHp_;
-
-	// HPゲージの背景
 	Novice::DrawBox(
 		hpBarX,
 		hpBarY,
@@ -535,7 +507,6 @@ void Player::Draw() {
 		kFillModeSolid
 	);
 
-	// 残りHP
 	Novice::DrawBox(
 		hpBarX,
 		hpBarY,
@@ -546,7 +517,6 @@ void Player::Draw() {
 		kFillModeSolid
 	);
 
-	// HPゲージの枠
 	Novice::DrawBox(
 		hpBarX,
 		hpBarY,
@@ -557,7 +527,6 @@ void Player::Draw() {
 		kFillModeWireFrame
 	);
 
-	// HPの数値
 	Novice::ScreenPrintf(
 		hpBarX,
 		hpBarY - 25,

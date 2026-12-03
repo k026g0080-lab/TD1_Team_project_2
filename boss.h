@@ -8,10 +8,6 @@ public:
 	void Initialize();
 	// 更新（マップの当たり判定・プレイヤー接近制限・HP割合別行動・弱点ギミック・ビーム当たり判定を行う）
 	void Update(Player& player, Map& map);
-	// 更新（マップの当たり判定・プレイヤー接近制限・追尾弾・ビーム当たり判定を行う）
-	void Update(Player& player, const Map& map);
-
-
 	// 描画
 	void Draw();
 
@@ -124,10 +120,6 @@ private:
 	int barrierTimer_ = 0;
 	float barrierPadding_ = 24.0f;
 
-	// バリア突入時にプレイヤーを移動させる左エリアの基準座標
-	float barrierPlayerSpawnX_ = 180.0f;
-	float barrierPlayerSpawnY_ = 520.0f;
-
 	// マップの '2' に配置される複数弱点
 	WeakSpot weakSpots_[kMaxWeakSpots] = {};
 	int weakSpotCount_ = 0;
@@ -145,12 +137,12 @@ private:
 
 	// 追尾弾用
 	struct HomingBullet {
-		float x;
-		float y;
-		float velocityX;
-		float velocityY;
-		float radius;
-		bool isActive;
+		float x = 0.0f;
+		float y = 0.0f;
+		float velocityX = 0.0f;
+		float velocityY = 0.0f;
+		float radius = 20.0f;
+		bool isActive = false;
 	};
 
 	static const int kMaxHomingBullets = 16;
