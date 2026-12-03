@@ -65,6 +65,9 @@ private:
 	// マップ上の弱点タイル '2' から全弱点座標を同期
 	void SyncWeaknessesFromMap(const Map& map);
 
+	// HPが閾値（75% / 50% / 25%）を下回っていれば弱点フェーズを開始する。開始したら true
+	bool TryStartWeakPhase(Player& player, Map& map);
+
 	// 残っている弱点の数
 	int GetRemainingWeakCount() const;
 
@@ -77,6 +80,86 @@ private:
 
 	// 内部状態の整合性チェック
 	void SanitizeState();
+
+	// ===== 攻撃パターン =====
+	// 攻撃の種類（Normal → 攻撃 → Cooldown の「攻撃」の中身）
+	enum class AttackType {
+		Bullets, // 弾の連射（破壊可能）
+		Beam,    // チャージビーム
+		Spikes,  // 地面から棘
+		Bombs    // 時限爆弾（HP50%以降）
+	};
+
+	// 地面から生える棘
+	struct Spike {
+		float x = 0.0f;        // 中心X
+		float groundY = 0.0f;  // 床の上面Y（棘の根元）
+		int timer = 0;         // 出現してからの経過フレーム
+		int warnFrames = 60;   // 予兆の長さ
+		bool isActive = false;
+	};
+
+	// 時限爆弾（ゆっくり飛ぶ大きな弾）
+	struct Bomb {
+		float x = 0.0f;
+		float y = 0.0f;
+		float velocityX = 0.0f;
+		float velocityY = 0.0f;
+		float radius = 36.0f;
+		int timer = 0; // 爆発までの残りフレーム
+		int hp = 2;    // ビームを何発当てると壊れるか
+		bool isActive = false;
+	};
+
+	// 爆発エフェクト兼ダメージ判定
+	struct Explosion {
+		float x = 0.0f;
+		float y = 0.0f;
+		int timer = 0;
+		bool hasHit = false;
+		bool isActive = false;
+	};
+
+	static const int kMaxSpikes = 16;
+	static const int kMaxBombs = 8;
+	static const int kMaxExplosions = 8;
+
+	// 次の攻撃を選んで開始する（Normal の終わりに呼ぶ）
+	void BeginNextAttack(Player& player);
+
+	// 攻撃ごとの更新（State::Attack 中に毎フレーム呼ぶ）
+	void UpdateBulletAttack(Player& player);
+	void UpdateBeamAttack(Player& player);
+	void UpdateSpikeAttack(Player& player, const Map& map);
+
+	// 弾・棘・爆弾の生成
+	void FireBulletVolley(const Player& player);
+	void SpawnSpike(const Player& player, const Map& map);
+	void LaunchBombs(const Player& player);
+
+	// 棘・爆弾・爆発の更新（攻撃状態に関係なく毎フレーム）
+	void UpdateSpikes(Player& player);
+	void UpdateBombs(Player& player, const Map& map);
+	void UpdateExplosions(Player& player);
+	void DetonateBomb(int index);
+
+	// プレイヤーのビームで 弾 / 爆弾 を壊す
+	void DestroyProjectilesByPlayerBeam(Player& player);
+
+	// 棘・爆弾・爆発をすべて消す（マップ切り替え時など）
+	void ClearHazards();
+
+	// ビームの現在の角度（ラジアン。π = 真左）
+	float GetBeamAngle() const;
+
+	// 棘の現在の高さ（予兆中・引っ込み後は 0）
+	float GetSpikeHeight(const Spike& spike) const;
+
+	// 攻撃まわりの描画
+	void DrawBeamEffects() const;
+	void DrawSpikes() const;
+	void DrawBombs() const;
+	void DrawExplosions() const;
 
 	// ボスの座標・サイズ
 	float x_ = 1500.0f;
@@ -142,10 +225,11 @@ private:
 		float velocityX = 0.0f;
 		float velocityY = 0.0f;
 		float radius = 20.0f;
+		int life = 0; // 残り寿命（フレーム）
 		bool isActive = false;
 	};
 
-	static const int kMaxHomingBullets = 16;
+	static const int kMaxHomingBullets = 64;
 	HomingBullet bullets_[kMaxHomingBullets] = {};
 
 	// 追尾弾の設定（HPフェーズ・バリアフェーズで変化）
@@ -160,4 +244,29 @@ private:
 	// チャージ時のターゲット座標記録用
 	float targetX_ = 0.0f;
 	float targetY_ = 0.0f;
+
+	// ===== 攻撃パターン用 =====
+	AttackType attackType_ = AttackType::Bullets;     // 今の攻撃
+	AttackType lastAttackType_ = AttackType::Bullets; // 直前の攻撃（連続回避用）
+
+	// 弾の2連射用
+	int repeatPending_ = 0; // 追加で撃つ残り回数
+	int repeatTimer_ = 0;   // 次の追加弾までのフレーム
+
+	// ビーム掃射用（HP25%以下）
+	bool beamIsSweep_ = false;
+	bool sweepFromAbove_ = true; // true:斜め上から / false:斜め下から
+
+	// 棘用
+	Spike spikes_[kMaxSpikes] = {};
+	int spikeRemaining_ = 0;   // これから生やす回数
+	int spikeSpawnTimer_ = 0;  // 次に生やすまでのフレーム
+
+	// 爆弾用
+	Bomb bombs_[kMaxBombs] = {};
+	Explosion explosions_[kMaxExplosions] = {};
+
+	// マップ切り替え検知・描画用テクスチャ
+	int lastShiftCount_ = -1;
+	int whiteTexture_ = -1;
 };

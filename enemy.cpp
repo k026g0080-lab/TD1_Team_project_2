@@ -3,6 +3,23 @@
 #include <cmath>
 #include <algorithm>
 
+namespace {
+	// 点 (px, py) から線分 (x1, y1)-(x2, y2) までの最短距離
+	float DistancePointToSegment(float px, float py, float x1, float y1, float x2, float y2) {
+		float dx = x2 - x1;
+		float dy = y2 - y1;
+		float lenSq = dx * dx + dy * dy;
+		float t = 0.0f;
+		if (lenSq > 0.0f) {
+			t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+			t = (std::max)(0.0f, (std::min)(1.0f, t));
+		}
+		float ex = px - (x1 + dx * t);
+		float ey = py - (y1 + dy * t);
+		return std::sqrt(ex * ex + ey * ey);
+	}
+}
+
 // 初期化
 void Enemy::Initialize(float x, float y) {
 
@@ -186,6 +203,53 @@ void Enemy::Update(Player& player) {
 			player.OnHit();
 
 			bullet.isActive = false;
+		}
+	}
+
+	// --------------------------------
+	// プレイヤーのビームで敵の弾を消す
+	// --------------------------------
+
+	{
+		const float beamRadius = 10.0f;
+
+		for (int i = 0; i < Player::kMaxBullets; i++) {
+
+			const Bullet& shot = player.bullets_[i];
+
+			if (!shot.isActive || !shot.isNewShot) {
+				continue;
+			}
+
+			int segCount = (std::max)(0, (std::min)(
+				shot.segmentCount,
+				static_cast<int>(sizeof(shot.segments) / sizeof(shot.segments[0]))
+				));
+
+			for (int k = 0; k < kMaxBullets; k++) {
+
+				EnemyBullet& bullet = bullets_[k];
+
+				if (!bullet.isActive) {
+					continue;
+				}
+
+				for (int j = 0; j < segCount; j++) {
+
+					const BeamSegment& seg = shot.segments[j];
+
+					float dist = DistancePointToSegment(
+						bullet.x, bullet.y,
+						seg.startX, seg.startY,
+						seg.endX, seg.endY
+					);
+
+					if (dist <= bullet.radius + beamRadius) {
+						bullet.isActive = false;
+						break;
+					}
+				}
+			}
 		}
 	}
 

@@ -52,6 +52,9 @@ void SpawnEnemies(Enemy enemies[], int enemyCount, const Map& map, const Player&
 
 		if (foundPosition) {
 			enemies[i].Initialize(spawnX, spawnY);
+		} else {
+			// 置ける場所が見つからなかったら出さない（(0,0)の壁の中に生きた敵が残るのを防ぐ）
+			enemies[i].Disable();
 		}
 	}
 }
@@ -119,8 +122,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			if (boss.ConsumeMapChangeRequest()) {
 				if (boss.HasBarrier()) {
 					map.SetWeaknessMap(boss.GetBarrierPhase());
-				}
-				else {
+				} else {
 					map.SetPhaseMap(boss.GetHpPhase());
 				}
 			}
@@ -147,8 +149,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			if (!boss.IsAlive()) {
 				screen.Start(GameScreen::Type::GameClear);
 				scene = Scene::GameClear;
-			}
-			else if (player.IsDead()) {
+			} else if (player.IsDead()) {
 				screen.Start(GameScreen::Type::GameOver);
 				scene = Scene::GameOver;
 			}
