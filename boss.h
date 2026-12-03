@@ -17,6 +17,9 @@ public:
 	// 弱点（バリア）展開中か
 	bool HasBarrier() const { return hasBarrier_; }
 
+	// スタン中か
+	bool IsStunned() const { return stunTimer_ > 0; }
+
 	// 現在の弱点フェーズ（0:未発動, 1:75%弱点, 2:50%弱点, 3:25%弱点）
 	int GetBarrierPhase() const { return barrierPhase_; }
 
@@ -42,7 +45,8 @@ private:
 		Normal,
 		Charge,
 		Attack,
-		Cooldown
+		Cooldown,
+		Stun
 	};
 
 	struct WeakSpot {
@@ -60,6 +64,8 @@ private:
 	};
 
 	static const int kMaxWeakSpots = 16;
+	static const int kStunDurationFrames = 300; // 60fps換算で5秒
+	static constexpr float kStunDamageMultiplier = 1.3f;
 
 	void UpdateBehaviorByHp(const Map* map = nullptr);
 	void StartWeakPhase(int phase, Player& player, Map& map);
@@ -179,6 +185,9 @@ private:
 
 	int hpPhase_ = 0;
 	bool mapChangeRequested_ = false;
+	bool pendingMapChangeAfterStun_ = false;
+	int stunTimer_ = 0;
+
 	int chargeDuration_ = 90;
 	int attackDuration_ = 90;
 	int cooldownDuration_ = 60;

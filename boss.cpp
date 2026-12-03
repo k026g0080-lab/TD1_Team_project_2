@@ -198,6 +198,9 @@ void Boss::Initialize() {
 
 	hpPhase_ = 0;
 	mapChangeRequested_ = false;
+	pendingMapChangeAfterStun_ = false;
+	stunTimer_ = 0;
+
 	chargeDuration_ = 90;
 	attackDuration_ = 90;
 	cooldownDuration_ = 60;
@@ -252,7 +255,9 @@ void Boss::Initialize() {
 	}
 
 	UpdateBehaviorByHp(nullptr);
+
 	mapChangeRequested_ = false;
+	pendingMapChangeAfterStun_ = false;
 }
 
 void Boss::UpdateBehaviorByHp(const Map* map) {
@@ -338,9 +343,14 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 		}
 
 		if (!hasBarrier_) {
-			mapChangeRequested_ = true;
-			if (map != nullptr) {
-				PlaceOnRightSafePosition(*map);
+			if (stunTimer_ > 0) {
+				pendingMapChangeAfterStun_ = true;
+			}
+			else {
+				mapChangeRequested_ = true;
+				if (map != nullptr) {
+					PlaceOnRightSafePosition(*map);
+				}
 			}
 		}
 	}
@@ -447,8 +457,14 @@ void Boss::PlaceOnRightSafePosition(const Map& map) {
 	x_ = candidateX;
 	y_ = candidateY;
 
-	state_ = State::Normal;
-	stateTimer_ = normalDuration_;
+	if (stunTimer_ > 0) {
+		state_ = State::Stun;
+		stateTimer_ = stunTimer_;
+	}
+	else {
+		state_ = State::Normal;
+		stateTimer_ = normalDuration_;
+	}
 	shootTimer_ = 0;
 
 	if (std::abs(speedY_) < 1.0f) {
@@ -463,6 +479,8 @@ void Boss::StartWeakPhase(int phase, Player& player, Map& map) {
 	barrierPhase_ = phase;
 	hasBarrier_ = true;
 	barrierTimer_ = 0;
+	stunTimer_ = 0;
+	pendingMapChangeAfterStun_ = false;
 
 	if (phase == 1) {
 		weakMaxHpPerSpot_ = 35;
@@ -596,6 +614,7 @@ void Boss::SanitizeState() {
 	}
 	if (barrierTimer_ < 0) barrierTimer_ = 0;
 	if (damageTimer_ < 0) damageTimer_ = 0;
+	if (stunTimer_ < 0) stunTimer_ = 0;
 
 	for (int i = 0; i < weakSpotCount_; i++) {
 		if (!IsValidFloat(weakSpots_[i].x)) weakSpots_[i].x = 0.0f;
@@ -828,6 +847,7 @@ void Boss::Update(Player& player, Map& map) {
 
 	const bool hasValidMap = IsValidMapConfig();
 
+
 	// マップが切り替わったら棘・爆弾を消す（プレイヤーがワープするため）
 	if (map.GetShiftCount() != lastShiftCount_) {
 		lastShiftCount_ = map.GetShiftCount();
@@ -928,29 +948,19 @@ void Boss::Update(Player& player, Map& map) {
 			float overlapTop = (py + ph) - zoneTop;
 			float overlapBottom = zoneBottom - py;
 
-			float minOverlap = overlapLeft;
-			int dir = 0;
-
-			if (overlapRight < minOverlap) {
-				minOverlap = overlapRight;
-				dir = 1;
-			}
-			if (overlapTop < minOverlap) {
-				minOverlap = overlapTop;
-				dir = 2;
-			}
-			if (overlapBottom < minOverlap) {
-				minOverlap = overlapBottom;
-				dir = 3;
-			}
-
-			if (dir == 0) px = zoneLeft - pw;
-			else if (dir == 1) px = zoneRight;
-			else if (dir == 2) py = zoneTop - ph;
-			else if (dir == 3) py = zoneBottom;
-
-			player.SetPosition(px, py);
+	case State::Stun:
+		if (stunTimer_ > 0) {
+			stunTimer_--;
 		}
+		stateTimer_ = stunTimer_;
+
+		if (stunTimer_ <= 0) {
+			stunTimer_ = 0;
+			state_ = State::Normal;
+			stateTimer_ = normalDuration_;
+			shootTimer_ = 0;
+		}
+		break;
 	}
 
 	if (hasValidMap) {
@@ -1103,9 +1113,11 @@ void Boss::Update(Player& player, Map& map) {
 							clearedBarrierCount_++;
 							if (hasValidMap) {
 								map.ClearWeaknessTiles();
-								map.SetPhaseMap(hpPhase_);
-								PlaceOnRightSafePosition(map);
 							}
+							state_ = State::Stun;
+							stunTimer_ = kStunDurationFrames;
+							stateTimer_ = stunTimer_;
+							pendingMapChangeAfterStun_ = true;
 							mapChangeRequested_ = false;
 						}
 						break;
@@ -1131,7 +1143,13 @@ void Boss::Update(Player& player, Map& map) {
 				);
 
 				if (isHit && !wasBodyHit) {
-					hp_ -= player.beamDamage_;
+					float multiplier = (stunTimer_ > 0) ? kStunDamageMultiplier : 1.0f;
+					int finalDamage = static_cast<int>(std::round(static_cast<float>(player.beamDamage_) * multiplier));
+					if (player.beamDamage_ > 0 && finalDamage < 1) {
+						finalDamage = 1;
+					}
+
+					hp_ -= finalDamage;
 					damageTimer_ = 2;
 					UpdateBehaviorByHp(&map);
 
