@@ -46,6 +46,8 @@ private:
 	};
 
 	struct WeakSpot {
+		int gridCol = -1;
+		int gridRow = -1;
 		float x = 0.0f;
 		float y = 0.0f;
 		float width = 64.0f;

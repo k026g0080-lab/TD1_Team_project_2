@@ -263,20 +263,24 @@ void Boss::SyncWeaknessesFromMap(const Map& map) {
 		return;
 	}
 
-	float positionsX[kMaxWeakSpots] = {};
-	float positionsY[kMaxWeakSpots] = {};
-	int foundCount = map.FindAllWeaknessTileWorldPos(positionsX, positionsY, kMaxWeakSpots);
+	const float chipSize = static_cast<float>(kMapChipSize);
 
-	float chipSize = static_cast<float>(kMapChipSize);
 	for (int i = 0; i < weakSpotCount_; i++) {
-		if (!weakSpots_[i].isAlive) {
+		WeakSpot& spot = weakSpots_[i];
+		if (!spot.isAlive) {
 			continue;
 		}
-		if (i < foundCount) {
-			weakSpots_[i].x = positionsX[i];
-			weakSpots_[i].y = positionsY[i];
-			weakSpots_[i].width = chipSize;
-			weakSpots_[i].height = chipSize;
+
+		if (spot.gridCol >= 0 && spot.gridRow >= 0) {
+			if (!map.IsWeaknessTile(spot.gridCol, spot.gridRow)) {
+				spot.isAlive = false;
+				spot.hp = 0;
+				continue;
+			}
+			spot.x = static_cast<float>(spot.gridCol) * chipSize;
+			spot.y = static_cast<float>(spot.gridRow) * chipSize;
+			spot.width = chipSize;
+			spot.height = chipSize;
 		}
 	}
 }
@@ -387,22 +391,25 @@ void Boss::StartWeakPhase(int phase, Player& player, Map& map) {
 	if (IsValidMapConfig()) {
 		map.SetWeaknessMap(barrierPhase_);
 
-		float positionsX[kMaxWeakSpots] = {};
-		float positionsY[kMaxWeakSpots] = {};
-		int foundCount = map.FindAllWeaknessTileWorldPos(positionsX, positionsY, kMaxWeakSpots);
-
-		float chipSize = static_cast<float>(kMapChipSize);
-		for (int i = 0; i < foundCount; i++) {
-			weakSpots_[i].x = positionsX[i];
-			weakSpots_[i].y = positionsY[i];
-			weakSpots_[i].width = chipSize;
-			weakSpots_[i].height = chipSize;
-			weakSpots_[i].maxHp = weakMaxHpPerSpot_;
-			weakSpots_[i].hp = weakMaxHpPerSpot_;
-			weakSpots_[i].hitFlashTimer = 0;
-			weakSpots_[i].hitCooldown = 0;
-			weakSpots_[i].isAlive = true;
-			weakSpotCount_++;
+		const float chipSize = static_cast<float>(kMapChipSize);
+		for (int r = 0; r < kMapHeight && weakSpotCount_ < kMaxWeakSpots; ++r) {
+			for (int c = 0; c < kMapWidth && weakSpotCount_ < kMaxWeakSpots; ++c) {
+				if (map.IsWeaknessTile(c, r)) {
+					WeakSpot& spot = weakSpots_[weakSpotCount_];
+					spot.gridCol = c;
+					spot.gridRow = r;
+					spot.x = static_cast<float>(c) * chipSize;
+					spot.y = static_cast<float>(r) * chipSize;
+					spot.width = chipSize;
+					spot.height = chipSize;
+					spot.maxHp = weakMaxHpPerSpot_;
+					spot.hp = weakMaxHpPerSpot_;
+					spot.hitFlashTimer = 0;
+					spot.hitCooldown = 0;
+					spot.isAlive = true;
+					weakSpotCount_++;
+				}
+			}
 		}
 
 		PlaceOnRightSafePosition(map);
@@ -943,14 +950,17 @@ void Boss::Update(Player& player, Map& map) {
 						int dmg = (j > 0) ? 2 : 1;
 						spot.hp -= dmg;
 						spot.hitFlashTimer = 4;
-						spot.hitCooldown = 4;
+						spot.hitCooldown = 6;
 						hitAnySpot = true;
 
 						if (spot.hp <= 0) {
 							spot.hp = 0;
 							spot.isAlive = false;
-							if (hasValidMap) {
-								map.ClearWeaknessTileAtWorldPos(spot.x + spot.width * 0.5f, spot.y + spot.height * 0.5f);
+							if (hasValidMap && spot.gridCol >= 0 && spot.gridRow >= 0) {
+								map.ClearWeaknessTileAtWorldPos(
+									static_cast<float>(spot.gridCol) * kMapChipSize + kMapChipSize * 0.5f,
+									static_cast<float>(spot.gridRow) * kMapChipSize + kMapChipSize * 0.5f
+								);
 							}
 						}
 
@@ -969,6 +979,7 @@ void Boss::Update(Player& player, Map& map) {
 					}
 				}
 				if (hitAnySpot) {
+					j = segCount;
 					break;
 				}
 			}
