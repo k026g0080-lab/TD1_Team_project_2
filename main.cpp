@@ -110,7 +110,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		// マップシフト発生時にプレイヤーを移動し、雑魚敵を再配置
 		if (previousShiftCount != map.GetShiftCount()) {
 			previousShiftCount = map.GetShiftCount();
-			player.ShiftBy(-128.0f, -64.0f, map);
+			player.ShiftBy(64.0f, 128.0f, map);
 			SpawnEnemies(enemies, kEnemyCount, map, player);
 		}
 
