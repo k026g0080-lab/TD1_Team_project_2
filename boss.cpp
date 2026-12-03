@@ -343,7 +343,7 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 		}
 
 		if (!hasBarrier_) {
-			if (stunTimer_ > 0) {
+			if (stunTimer_ > 0 || state_ == State::Stun) {
 				pendingMapChangeAfterStun_ = true;
 			}
 			else {
@@ -356,9 +356,6 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 	}
 }
 
-// 弱点のサイズをタイルサイズに揃える
-// （座標は StartWeakPhase で配置済み。壊した弱点のタイルは '0' に戻るため、
-//   マップを再スキャンして配列の番号で座標を上書きすると、生き残りの弱点がずれてしまう）
 void Boss::SyncWeaknessesFromMap(const Map& map) {
 	if (!IsValidMapConfig()) {
 		return;
@@ -457,7 +454,7 @@ void Boss::PlaceOnRightSafePosition(const Map& map) {
 	x_ = candidateX;
 	y_ = candidateY;
 
-	if (stunTimer_ > 0) {
+	if (stunTimer_ > 0 || state_ == State::Stun) {
 		state_ = State::Stun;
 		stateTimer_ = stunTimer_;
 	}
@@ -573,9 +570,8 @@ void Boss::CancelHomingBulletsByBeam(const Player& player, float beamHalfWidth) 
 	}
 }
 
-// HPが閾値を下回っていれば弱点フェーズを開始する
 bool Boss::TryStartWeakPhase(Player& player, Map& map) {
-	if (hasBarrier_) {
+	if (hasBarrier_ || stunTimer_ > 0 || state_ == State::Stun || pendingMapChangeAfterStun_) {
 		return false;
 	}
 
@@ -615,6 +611,11 @@ void Boss::SanitizeState() {
 	if (barrierTimer_ < 0) barrierTimer_ = 0;
 	if (damageTimer_ < 0) damageTimer_ = 0;
 	if (stunTimer_ < 0) stunTimer_ = 0;
+
+	if (state_ == State::Stun && stunTimer_ <= 0) {
+		state_ = State::Normal;
+		stateTimer_ = normalDuration_;
+	}
 
 	for (int i = 0; i < weakSpotCount_; i++) {
 		if (!IsValidFloat(weakSpots_[i].x)) weakSpots_[i].x = 0.0f;
@@ -853,7 +854,9 @@ void Boss::Update(Player& player, Map& map) {
 		ClearHazards();
 	}
 
-	stateTimer_--;
+	if (state_ != State::Stun) {
+		stateTimer_--;
+	}
 
 	switch (state_) {
 	case State::Normal:
@@ -939,6 +942,16 @@ void Boss::Update(Player& player, Map& map) {
 			state_ = State::Normal;
 			stateTimer_ = normalDuration_;
 			shootTimer_ = 0;
+			repeatPending_ = 0;
+
+			if (pendingMapChangeAfterStun_) {
+				pendingMapChangeAfterStun_ = false;
+				if (hasValidMap) {
+					map.SetPhaseMap(hpPhase_);
+					PlaceOnRightSafePosition(map);
+				}
+				mapChangeRequested_ = true;
+			}
 		}
 		break;
 	}
@@ -1141,6 +1154,8 @@ void Boss::Update(Player& player, Map& map) {
 							stateTimer_ = stunTimer_;
 							pendingMapChangeAfterStun_ = true;
 							mapChangeRequested_ = false;
+							repeatPending_ = 0;
+							shootTimer_ = 0;
 						}
 						break;
 					}
@@ -1165,7 +1180,7 @@ void Boss::Update(Player& player, Map& map) {
 				);
 
 				if (isHit && !wasBodyHit) {
-					float multiplier = (stunTimer_ > 0) ? kStunDamageMultiplier : 1.0f;
+					float multiplier = (stunTimer_ > 0 || state_ == State::Stun) ? kStunDamageMultiplier : 1.0f;
 					int finalDamage = static_cast<int>(std::round(static_cast<float>(player.beamDamage_) * multiplier));
 					if (player.beamDamage_ > 0 && finalDamage < 1) {
 						finalDamage = 1;
@@ -1181,7 +1196,7 @@ void Boss::Update(Player& player, Map& map) {
 						break;
 					}
 
-					// 閾値を跨いだ瞬間に弱点フェーズへ入る（通常マップを挟まない）
+					// スタン中は弱点フェーズに入らず、スタン終了後にマップ切り替え＆弱点チェックへ進む
 					if (TryStartWeakPhase(player, map)) {
 						break;
 					}
@@ -1241,6 +1256,9 @@ void Boss::Draw() {
 	unsigned int color = 0x8800FFFF;
 	if (damageTimer_ > 0) {
 		color = WHITE;
+	}
+	else if (stunTimer_ > 0 || state_ == State::Stun) {
+		color = 0x66CCFFFF;
 	}
 	else if (hpPhase_ == 1) {
 		color = 0xAA00FFFF;
@@ -1359,6 +1377,11 @@ void Boss::Draw() {
 	Novice::DrawLine(t25X, barY - 4, t25X, barY + barHeight + 4, 0xFF4444);
 
 	Novice::ScreenPrintf(barX, barY + barHeight + 8, "BOSS PHASE: %d (HP %d / %d)", hpPhase_ + 1, hp_, maxHp_);
+
+	if (stunTimer_ > 0 || state_ == State::Stun) {
+		float remainSec = static_cast<float>(stunTimer_) / 60.0f;
+		Novice::ScreenPrintf(barX, barY + barHeight + 28, "STUNNED! DMG x1.3 (%.1fs)", remainSec);
+	}
 }
 // ============================================================
 // ここから攻撃パターン
