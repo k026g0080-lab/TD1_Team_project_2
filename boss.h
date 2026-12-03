@@ -25,6 +25,11 @@ public:
 	// 現在のHP行動フェーズ（0:100%〜75%超, 1:75%以下〜50%超, 2:50%以下〜25%超, 3:25%以下）
 	int GetHpPhase() const { return hpPhase_; }
 
+	// マップ変更時にボスを右側エリアの安全な位置へ配置（スタック防止）
+	void NotifyMapChanged(const Map& map) {
+		PlaceOnRightSafePosition(map);
+	}
+
 	// 弱点出現状態またはHPフェーズが切り替わった瞬間に true を返す
 	bool ConsumeMapChangeRequest() {
 		if (mapChangeRequested_) {
@@ -59,7 +64,7 @@ private:
 	static const int kMaxWeakSpots = 16;
 
 	// HP割合（75% / 50% / 25%）に応じてフェーズと行動パターンを更新
-	void UpdateBehaviorByHp();
+	void UpdateBehaviorByHp(const Map* map = nullptr);
 
 	// 弱点フェーズ（1:75%, 2:50%, 3:25%）を開始し、マップ上の全 '2' に弱点を配置
 	void StartWeakPhase(int phase, Player& player, Map& map);
@@ -70,12 +75,21 @@ private:
 	// 残っている弱点の数
 	int GetRemainingWeakCount() const;
 
+	// マップ切替時にボスを右側エリアの安全な空き位置へ配置し、スタックを防ぐ
+	void PlaceOnRightSafePosition(const Map& map);
+
+	// 指定矩形がマップの固体タイルと重なっているか判定
+	bool IsBoxCollidingWithMap(float boxX, float boxY, float boxW, float boxH, const Map& map) const;
+
 	// 矩形とマップ壁の当たり判定・押し戻し（X軸・Y軸）
 	bool ResolveMapCollisionX(float& boxX, float& boxY, float boxW, float boxH, float velX, const Map& map);
 	bool ResolveMapCollisionY(float& boxX, float& boxY, float boxW, float boxH, float velY, const Map& map);
 
-	// 静止中・重なり中に壁へめり込んだ場合の押し出し処理
+	// 静止中・重なり中に壁へめり込んだ場合の押し出し処理（スタック回避付き）
 	void ResolveOverlapWithMap(float& boxX, float& boxY, float boxW, float boxH, const Map& map);
+
+	// プレイヤーのビームでボスの追尾弾を相殺する
+	void CancelHomingBulletsByBeam(const Player& player, float beamHalfWidth);
 
 	// 内部状態の整合性チェック
 	void SanitizeState();
@@ -86,7 +100,7 @@ private:
 	float width_ = 160.0f;
 	float height_ = 160.0f;
 
-	// 横移動時のX座標可動範囲（フェーズ2・3で使用）
+	// 横移動時のX座標可動範囲（右側エリア中心）
 	float minX_ = 1120.0f;
 	float maxX_ = 1660.0f;
 
@@ -125,6 +139,10 @@ private:
 	// バリア突入時にプレイヤーを移動させる左エリアの基準座標
 	float barrierPlayerSpawnX_ = 180.0f;
 	float barrierPlayerSpawnY_ = 520.0f;
+
+	// マップ切替時にボスを配置する右側エリアの基準座標
+	float rightSpawnX_ = 1480.0f;
+	float rightSpawnY_ = 400.0f;
 
 	// マップの '2' に配置される複数弱点
 	WeakSpot weakSpots_[kMaxWeakSpots] = {};

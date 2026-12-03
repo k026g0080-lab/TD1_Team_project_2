@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include "player.h"
@@ -15,6 +14,7 @@ public:
 	bool IsAlive() const {
 		return isAlive_;
 	}
+
 	// 指定座標が敵の内部にあるか調べる
 	bool ContainsPoint(float x, float y) const {
 		return isAlive_ &&
@@ -23,6 +23,10 @@ public:
 			y >= y_ &&
 			y <= y_ + height_;
 	}
+
+	// プレイヤーのビームで敵弾を相殺する
+	void CancelBulletsByBeam(const Player& player, float beamHalfWidth = 6.0f);
+
 private:
 
 	// 敵の位置とサイズ

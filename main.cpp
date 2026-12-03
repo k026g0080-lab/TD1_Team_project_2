@@ -68,6 +68,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	Boss boss;
 	boss.Initialize();
 	map.SetPhaseMap(boss.GetHpPhase());
+	player.WarpToLeftSafePosition(map, 180.0f, 500.0f);
+	boss.NotifyMapChanged(map);
 
 	Enemy enemies[kEnemyCount];
 	SpawnEnemies(enemies, kEnemyCount, map, player);
@@ -99,6 +101,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			else {
 				map.SetPhaseMap(boss.GetHpPhase());
 			}
+			player.WarpToLeftSafePosition(map, 180.0f, player.GetY());
+			boss.NotifyMapChanged(map);
 		}
 
 		for (int i = 0; i < kEnemyCount; i++) {
@@ -107,10 +111,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 		map.Update();
 
-		// マップシフト発生時にプレイヤーを移動し、雑魚敵を再配置
+		// マップシフト発生時にプレイヤーを左へ・ボスを右へ移動し、雑魚敵を再配置
 		if (previousShiftCount != map.GetShiftCount()) {
 			previousShiftCount = map.GetShiftCount();
-			player.ShiftBy(64.0f, 128.0f, map);
+			player.WarpToLeftSafePosition(map, 180.0f, player.GetY());
+			boss.NotifyMapChanged(map);
 			SpawnEnemies(enemies, kEnemyCount, map, player);
 		}
 

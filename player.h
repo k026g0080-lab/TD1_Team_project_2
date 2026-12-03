@@ -45,6 +45,9 @@ public:
     // マップ切り替え時に指定量だけ移動
     void ShiftBy(float offsetX, float offsetY, const Map& map);
 
+    // マップ切り替え時に左側エリアの安全な空き位置へ移動（スタック防止）
+    void WarpToLeftSafePosition(const Map& map, float spawnX = 180.0f, float spawnY = 500.0f);
+
     // 弾の設定
     static const int kMaxBullets = 100;
 
@@ -67,7 +70,6 @@ public:
 
     // 最大反射回数
     int maxReflections_ = 5;
-    // player.h の public: の中に追加
 
     // 座標・サイズ取得用ゲッター
     float GetX() const { return x_; }
@@ -75,9 +77,10 @@ public:
     float GetWidth() const { return width_; }
     float GetHeight() const { return height_; }
 
-
-
 private:
+
+    // 指定矩形がマップの固体タイルと重なっているか判定
+    bool IsBoxCollidingWithMap(float boxX, float boxY, float boxW, float boxH, const Map& map) const;
 
     // プレイヤーの座標
     float x_ = 200.0f;

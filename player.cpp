@@ -33,6 +33,69 @@ void Player::Initialize() {
     beamTexture_ = Novice::LoadTexture("./NoviceResources/white1x1.png");
 }
 
+bool Player::IsBoxCollidingWithMap(float boxX, float boxY, float boxW, float boxH, const Map& map) const {
+    if (kMapChipSize <= 0 || kMapWidth <= 0 || kMapHeight <= 0) {
+        return false;
+    }
+
+    const float fTile = static_cast<float>(kMapChipSize);
+    const float eps = 0.001f;
+
+    int leftCol = (std::max)(0, static_cast<int>(std::floor(boxX / fTile)));
+    int rightCol = (std::min)(kMapWidth - 1, static_cast<int>(std::floor((boxX + boxW - eps) / fTile)));
+    int topRow = (std::max)(0, static_cast<int>(std::floor(boxY / fTile)));
+    int bottomRow = (std::min)(kMapHeight - 1, static_cast<int>(std::floor((boxY + boxH - eps) / fTile)));
+
+    for (int r = topRow; r <= bottomRow; ++r) {
+        for (int c = leftCol; c <= rightCol; ++c) {
+            if (map.IsSolid(c, r)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void Player::WarpToLeftSafePosition(const Map& map, float spawnX, float spawnY) {
+    float candidateX = std::clamp(spawnX, 32.0f, 720.0f - width_);
+    float candidateY = std::clamp(spawnY, 80.0f, 1080.0f - height_ - 32.0f);
+
+    if (kMapChipSize > 0 && kMapWidth > 0 && kMapHeight > 0) {
+        bool found = false;
+        const float stepX = static_cast<float>(kMapChipSize) * 0.5f;
+        const float stepY = static_cast<float>(kMapChipSize) * 0.5f;
+
+        // 左側エリア内で壁にめり込まない安全な位置を探す
+        for (int radiusStep = 0; radiusStep <= 14 && !found; ++radiusStep) {
+            float tryX = std::clamp(candidateX + static_cast<float>(radiusStep) * stepX, 32.0f, 760.0f - width_);
+
+            for (int offsetIdx = 0; offsetIdx <= 28; ++offsetIdx) {
+                float dirSign = (offsetIdx % 2 == 0) ? 1.0f : -1.0f;
+                float mag = static_cast<float>((offsetIdx + 1) / 2) * stepY;
+                float tryY = std::clamp(candidateY + dirSign * mag, 80.0f, 1080.0f - height_ - 32.0f);
+
+                if (!IsBoxCollidingWithMap(tryX, tryY, width_, height_, map)) {
+                    candidateX = tryX;
+                    candidateY = tryY;
+                    found = true;
+                    break;
+                }
+            }
+        }
+
+        if (!found) {
+            map.ResolveOverlap(candidateX, candidateY, width_, height_);
+            candidateX = std::clamp(candidateX, 32.0f, 1920.0f - width_ - 32.0f);
+            candidateY = std::clamp(candidateY, 80.0f, 1080.0f - height_ - 32.0f);
+        }
+    }
+
+    x_ = candidateX;
+    y_ = candidateY;
+    velocityY_ = 0.0f;
+    isGround_ = false;
+}
+
 void Player::ShiftBy(float offsetX, float offsetY, const Map& map) {
     x_ = std::clamp(x_ + offsetX, 0.0f, 1920.0f - width_);
     y_ = std::clamp(y_ + offsetY, 0.0f, 1080.0f - height_);
@@ -40,6 +103,11 @@ void Player::ShiftBy(float offsetX, float offsetY, const Map& map) {
     isGround_ = false;
 
     map.ResolveOverlap(x_, y_, width_, height_);
+    if (IsBoxCollidingWithMap(x_, y_, width_, height_, map)) {
+        WarpToLeftSafePosition(map, 180.0f, y_);
+        return;
+    }
+
     x_ = std::clamp(x_, 0.0f, 1920.0f - width_);
     y_ = std::clamp(y_, 0.0f, 1080.0f - height_);
 }
@@ -52,6 +120,10 @@ void Player::Update(
     Enemy enemies[],
     int enemyCount
 ) {
+
+    if (IsBoxCollidingWithMap(x_, y_, width_, height_, map)) {
+        WarpToLeftSafePosition(map, x_, y_);
+    }
 
     while (map.IsSolidWorld(x_ + width_ / 2.0f, y_ + height_ / 2.0f) && y_ > kMapChipSize * 2) {
         y_ -= static_cast<float>(kMapChipSize);

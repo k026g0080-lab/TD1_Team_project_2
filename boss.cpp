@@ -14,6 +14,33 @@ namespace {
 		return (kMapChipSize > 0) && (kMapWidth > 0) && (kMapHeight > 0);
 	}
 
+	// 線分 AB と点 P (px, py) の最短距離の二乗を求める
+	float DistanceSqPointToSegment(
+		float px, float py,
+		float ax, float ay,
+		float bx, float by
+	) {
+		float abx = bx - ax;
+		float aby = by - ay;
+		float apx = px - ax;
+		float apy = py - ay;
+
+		float abLenSq = abx * abx + aby * aby;
+		if (abLenSq <= 1e-6f) {
+			return apx * apx + apy * apy;
+		}
+
+		float t = (apx * abx + apy * aby) / abLenSq;
+		t = (std::max)(0.0f, (std::min)(1.0f, t));
+
+		float closestX = ax + abx * t;
+		float closestY = ay + aby * t;
+
+		float dx = px - closestX;
+		float dy = py - closestY;
+		return dx * dx + dy * dy;
+	}
+
 	// 太さ(radius)を持つ線分 (x1, y1)-(x2, y2) と 矩形 (rx, ry, rw, rh) の正確な当たり判定（スラブ法）
 	bool CheckSegmentToBox(float x1, float y1, float x2, float y2, float radius, float rx, float ry, float rw, float rh) {
 		if (!IsValidFloat(x1) || !IsValidFloat(y1) || !IsValidFloat(x2) || !IsValidFloat(y2) ||
@@ -84,7 +111,7 @@ namespace {
 
 // 初期化
 void Boss::Initialize() {
-	x_ = 1500.0f;
+	x_ = 1480.0f;
 	y_ = 400.0f;
 	width_ = 160.0f;
 	height_ = 160.0f;
@@ -116,6 +143,9 @@ void Boss::Initialize() {
 	phase3Triggered_ = false;
 	barrierTimer_ = 0;
 
+	rightSpawnX_ = 1480.0f;
+	rightSpawnY_ = 400.0f;
+
 	weakSpotCount_ = 0;
 	weakMaxHpPerSpot_ = 40;
 	for (int i = 0; i < kMaxWeakSpots; i++) {
@@ -139,12 +169,12 @@ void Boss::Initialize() {
 		bullets_[i].isActive = false;
 	}
 
-	UpdateBehaviorByHp();
+	UpdateBehaviorByHp(nullptr);
 	mapChangeRequested_ = false;
 }
 
 // HP割合（100% / 75% / 50% / 25% 以下）に応じてフェーズと行動パターンを更新
-void Boss::UpdateBehaviorByHp() {
+void Boss::UpdateBehaviorByHp(const Map* map) {
 	if (maxHp_ <= 0) {
 		return;
 	}
@@ -167,9 +197,6 @@ void Boss::UpdateBehaviorByHp() {
 
 	if (nextPhase != hpPhase_) {
 		hpPhase_ = nextPhase;
-		if (!hasBarrier_) {
-			mapChangeRequested_ = true;
-		}
 
 		switch (hpPhase_) {
 		case 0: // 100% 〜 75%超：基本行動
@@ -228,6 +255,13 @@ void Boss::UpdateBehaviorByHp() {
 			cooldownDuration_ = 30;
 			break;
 		}
+
+		if (!hasBarrier_) {
+			mapChangeRequested_ = true;
+			if (map != nullptr) {
+				PlaceOnRightSafePosition(*map);
+			}
+		}
 	}
 }
 
@@ -264,6 +298,83 @@ int Boss::GetRemainingWeakCount() const {
 		}
 	}
 	return count;
+}
+
+// 指定矩形がマップの固体タイルと重なっているか判定
+bool Boss::IsBoxCollidingWithMap(float boxX, float boxY, float boxW, float boxH, const Map& map) const {
+	if (!IsValidMapConfig()) {
+		return false;
+	}
+	const float fTile = static_cast<float>(kMapChipSize);
+	const float eps = 0.001f;
+
+	int leftCol = (std::max)(0, static_cast<int>(std::floor(boxX / fTile)));
+	int rightCol = (std::min)(kMapWidth - 1, static_cast<int>(std::floor((boxX + boxW - eps) / fTile)));
+	int topRow = (std::max)(0, static_cast<int>(std::floor(boxY / fTile)));
+	int bottomRow = (std::min)(kMapHeight - 1, static_cast<int>(std::floor((boxY + boxH - eps) / fTile)));
+
+	for (int r = topRow; r <= bottomRow; ++r) {
+		for (int c = leftCol; c <= rightCol; ++c) {
+			if (map.IsSolid(c, r)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// マップ切替時にボスを右側エリアの安全な空き位置へ配置し、スタックを防ぐ
+void Boss::PlaceOnRightSafePosition(const Map& map) {
+	float minBoundX = (std::max)(1120.0f, minX_);
+	float maxBoundX = (std::max)(minBoundX + width_, maxX_);
+
+	float candidateX = (std::max)(minBoundX, (std::min)(rightSpawnX_, maxBoundX - width_));
+	float candidateY = (std::max)(100.0f, (std::min)(rightSpawnY_, 900.0f - height_));
+
+	if (IsValidMapConfig()) {
+		bool found = false;
+		const float stepX = static_cast<float>(kMapChipSize) * 0.5f;
+		const float stepY = static_cast<float>(kMapChipSize) * 0.5f;
+
+		// 右側エリア（rightSpawnX 付近から左右へ広げつつ上下を探索）で壁と重ならない位置を探す
+		for (int radiusStep = 0; radiusStep <= 16 && !found; ++radiusStep) {
+			float xDirSign = (radiusStep % 2 == 0) ? -1.0f : 1.0f;
+			float xMag = static_cast<float>((radiusStep + 1) / 2) * stepX;
+			float tryX = (std::max)(minBoundX, (std::min)(candidateX + xDirSign * xMag, maxBoundX - width_));
+
+			for (int offsetIdx = 0; offsetIdx <= 28; ++offsetIdx) {
+				float yDirSign = (offsetIdx % 2 == 0) ? 1.0f : -1.0f;
+				float yMag = static_cast<float>((offsetIdx + 1) / 2) * stepY;
+				float tryY = (std::max)(100.0f, (std::min)(candidateY + yDirSign * yMag, 900.0f - height_));
+
+				if (!IsBoxCollidingWithMap(tryX, tryY, width_, height_, map)) {
+					candidateX = tryX;
+					candidateY = tryY;
+					found = true;
+					break;
+				}
+			}
+		}
+
+		if (!found) {
+			ResolveOverlapWithMap(candidateX, candidateY, width_, height_, map);
+		}
+	}
+
+	x_ = candidateX;
+	y_ = candidateY;
+
+	// スタック防止のため、切替直後は通常移動状態から再開し移動速度も健全化
+	state_ = State::Normal;
+	stateTimer_ = normalDuration_;
+	shootTimer_ = 0;
+
+	if (std::abs(speedY_) < 1.0f) {
+		speedY_ = 4.0f;
+	}
+	if (hpPhase_ >= 2 && std::abs(speedX_) < 1.0f) {
+		speedX_ = (hpPhase_ == 3) ? -4.5f : -3.0f;
+	}
 }
 
 // 弱点フェーズ（1:75%, 2:50%, 3:25%）を開始し、弱点専用マップ上の全 '2' に弱点を配置
@@ -307,15 +418,64 @@ void Boss::StartWeakPhase(int phase, Player& player, Map& map) {
 			weakSpots_[i].isAlive = true;
 			weakSpotCount_++;
 		}
+
+		// 弱点マップ切替時もボスは右側エリアに配置
+		PlaceOnRightSafePosition(map);
 	}
 
 	mapChangeRequested_ = false;
 	(void)player;
 }
 
+// プレイヤーのビームでボスの追尾弾を相殺する
+void Boss::CancelHomingBulletsByBeam(const Player& player, float beamHalfWidth) {
+	const int maxSegs = static_cast<int>(
+		sizeof(player.bullets_[0].segments) / sizeof(player.bullets_[0].segments[0])
+		);
+
+	for (int b = 0; b < kMaxHomingBullets; b++) {
+		HomingBullet& homing = bullets_[b];
+		if (!homing.isActive) {
+			continue;
+		}
+
+		bool canceled = false;
+
+		for (int i = 0; i < Player::kMaxBullets; i++) {
+			const Bullet& playerBullet = player.bullets_[i];
+			if (!playerBullet.isActive) {
+				continue;
+			}
+
+			float hitRadius = homing.radius + beamHalfWidth;
+			float hitRadiusSq = hitRadius * hitRadius;
+
+			int segCount = (std::max)(0, (std::min)(playerBullet.segmentCount, maxSegs));
+			for (int j = 0; j < segCount; j++) {
+				const BeamSegment& seg = playerBullet.segments[j];
+				float distSq = DistanceSqPointToSegment(
+					homing.x, homing.y,
+					seg.startX, seg.startY,
+					seg.endX, seg.endY
+				);
+
+				if (distSq <= hitRadiusSq) {
+					homing.isActive = false;
+					canceled = true;
+					break;
+				}
+			}
+
+			if (canceled) {
+				break;
+			}
+		}
+	}
+}
+
 // 内部状態の整合性チェック
 void Boss::SanitizeState() {
-	if (!IsValidFloat(x_)) x_ = 1500.0f;
+	if (!IsValidFloat(x_)) x_ = 1480.0f;
 	if (!IsValidFloat(y_)) y_ = 400.0f;
 	if (!IsValidFloat(width_) || width_ <= 0.0f) width_ = 160.0f;
 	if (!IsValidFloat(height_) || height_ <= 0.0f) height_ = 160.0f;
@@ -458,7 +618,7 @@ bool Boss::ResolveMapCollisionY(float& boxX, float& boxY, float boxW, float boxH
 	return hit;
 }
 
-// 静止中・重なり中に壁へめり込んだ場合の押し出し処理
+// 静止中・重なり中に壁へめり込んだ場合の押し出し処理（スタック回避付き）
 void Boss::ResolveOverlapWithMap(float& boxX, float& boxY, float boxW, float boxH, const Map& map) {
 	if (!IsValidMapConfig()) {
 		return;
@@ -473,48 +633,81 @@ void Boss::ResolveOverlapWithMap(float& boxX, float& boxY, float boxW, float box
 	const float fTile = static_cast<float>(kMapChipSize);
 	const float eps = 0.001f;
 
-	int leftCol = (std::max)(0, static_cast<int>(std::floor(boxX / fTile)));
-	int rightCol = (std::min)(kMapWidth - 1, static_cast<int>(std::floor((boxX + boxW - eps) / fTile)));
-	int topRow = (std::max)(0, static_cast<int>(std::floor(boxY / fTile)));
-	int bottomRow = (std::min)(kMapHeight - 1, static_cast<int>(std::floor((boxY + boxH - eps) / fTile)));
+	for (int iter = 0; iter < 4; ++iter) {
+		bool pushed = false;
 
-	for (int r = topRow; r <= bottomRow; ++r) {
-		for (int c = leftCol; c <= rightCol; ++c) {
-			if (map.IsSolid(c, r)) {
-				float tileLeft = static_cast<float>(c) * fTile;
-				float tileRight = static_cast<float>(c + 1) * fTile;
-				float tileTop = static_cast<float>(r) * fTile;
-				float tileBottom = static_cast<float>(r + 1) * fTile;
+		int leftCol = (std::max)(0, static_cast<int>(std::floor(boxX / fTile)));
+		int rightCol = (std::min)(kMapWidth - 1, static_cast<int>(std::floor((boxX + boxW - eps) / fTile)));
+		int topRow = (std::max)(0, static_cast<int>(std::floor(boxY / fTile)));
+		int bottomRow = (std::min)(kMapHeight - 1, static_cast<int>(std::floor((boxY + boxH - eps) / fTile)));
 
-				float overlapLeft = (boxX + boxW) - tileLeft;
-				float overlapRight = tileRight - boxX;
-				float overlapTop = (boxY + boxH) - tileTop;
-				float overlapBottom = tileBottom - boxY;
+		for (int r = topRow; r <= bottomRow; ++r) {
+			for (int c = leftCol; c <= rightCol; ++c) {
+				if (map.IsSolid(c, r)) {
+					float tileLeft = static_cast<float>(c) * fTile;
+					float tileRight = static_cast<float>(c + 1) * fTile;
+					float tileTop = static_cast<float>(r) * fTile;
+					float tileBottom = static_cast<float>(r + 1) * fTile;
 
-				if (overlapLeft <= 0.0f || overlapRight <= 0.0f || overlapTop <= 0.0f || overlapBottom <= 0.0f) {
-					continue;
+					float overlapLeft = (boxX + boxW) - tileLeft;
+					float overlapRight = tileRight - boxX;
+					float overlapTop = (boxY + boxH) - tileTop;
+					float overlapBottom = tileBottom - boxY;
+
+					if (overlapLeft <= 0.0f || overlapRight <= 0.0f || overlapTop <= 0.0f || overlapBottom <= 0.0f) {
+						continue;
+					}
+
+					float minOverlap = overlapLeft;
+					int dir = 0;
+
+					if (overlapRight < minOverlap) {
+						minOverlap = overlapRight;
+						dir = 1;
+					}
+					if (overlapTop < minOverlap) {
+						minOverlap = overlapTop;
+						dir = 2;
+					}
+					if (overlapBottom < minOverlap) {
+						minOverlap = overlapBottom;
+						dir = 3;
+					}
+
+					if (dir == 0) boxX -= overlapLeft;
+					else if (dir == 1) boxX += overlapRight;
+					else if (dir == 2) boxY -= overlapTop;
+					else if (dir == 3) boxY += overlapBottom;
+
+					pushed = true;
 				}
+			}
+		}
 
-				float minOverlap = overlapLeft;
-				int dir = 0;
+		boxX = (std::max)(minX_, (std::min)(boxX, maxX_ - boxW));
+		boxY = (std::max)(100.0f, (std::min)(boxY, 900.0f - boxH));
 
-				if (overlapRight < minOverlap) {
-					minOverlap = overlapRight;
-					dir = 1;
-				}
-				if (overlapTop < minOverlap) {
-					minOverlap = overlapTop;
-					dir = 2;
-				}
-				if (overlapBottom < minOverlap) {
-					minOverlap = overlapBottom;
-					dir = 3;
-				}
+		if (!pushed) {
+			break;
+		}
+	}
 
-				if (dir == 0) boxX -= overlapLeft;
-				else if (dir == 1) boxX += overlapRight;
-				else if (dir == 2) boxY -= overlapTop;
-				else if (dir == 3) boxY += overlapBottom;
+	// 押し出し後も壁に重なっている場合は、周辺から重ならない位置を探索してスタックを解消
+	if (IsBoxCollidingWithMap(boxX, boxY, boxW, boxH, map)) {
+		const float step = fTile * 0.5f;
+		for (int radius = 1; radius <= 12; ++radius) {
+			float d = static_cast<float>(radius) * step;
+			const float candX[4] = { boxX, boxX, boxX - d, boxX + d };
+			const float candY[4] = { boxY - d, boxY + d, boxY, boxY };
+
+			for (int k = 0; k < 4; ++k) {
+				float tx = (std::max)(minX_, (std::min)(candX[k], maxX_ - boxW));
+				float ty = (std::max)(100.0f, (std::min)(candY[k], 900.0f - boxH));
+				if (!IsBoxCollidingWithMap(tx, ty, boxW, boxH, map)) {
+					boxX = tx;
+					boxY = ty;
+					return;
+				}
 			}
 		}
 	}
@@ -523,7 +716,12 @@ void Boss::ResolveOverlapWithMap(float& boxX, float& boxY, float boxW, float box
 // 更新
 void Boss::Update(Player& player, Map& map) {
 	SanitizeState();
-	UpdateBehaviorByHp();
+	UpdateBehaviorByHp(&map);
+
+	const float beamRadius = 10.0f;
+
+	// ボス撃破後も残っている追尾弾をビームで相殺できるようにする
+	CancelHomingBulletsByBeam(player, beamRadius);
 
 	if (!isAlive_) {
 		return;
@@ -640,50 +838,6 @@ void Boss::Update(Player& player, Map& map) {
 		break;
 	}
 
-	// プレイヤーがボスのそばに行けないように接近制限エリアから押し戻す
-	{
-		float px = player.GetX();
-		float py = player.GetY();
-		float pw = player.GetWidth();
-		float ph = player.GetHeight();
-
-		float zoneLeft = x_ - keepOutMarginX_;
-		float zoneRight = x_ + width_ + keepOutMarginX_;
-		float zoneTop = y_ - keepOutMarginY_;
-		float zoneBottom = y_ + height_ + keepOutMarginY_;
-
-		if (CheckBoxToBox(px, py, pw, ph, zoneLeft, zoneTop, zoneRight - zoneLeft, zoneBottom - zoneTop)) {
-			float overlapLeft = (px + pw) - zoneLeft;
-			float overlapRight = zoneRight - px;
-			float overlapTop = (py + ph) - zoneTop;
-			float overlapBottom = zoneBottom - py;
-
-			float minOverlap = overlapLeft;
-			int dir = 0;
-
-			if (overlapRight < minOverlap) {
-				minOverlap = overlapRight;
-				dir = 1;
-			}
-			if (overlapTop < minOverlap) {
-				minOverlap = overlapTop;
-				dir = 2;
-			}
-			if (overlapBottom < minOverlap) {
-				minOverlap = overlapBottom;
-				dir = 3;
-			}
-
-			if (dir == 0) px = zoneLeft - pw;
-			else if (dir == 1) px = zoneRight;
-			else if (dir == 2) py = zoneTop - ph;
-			else if (dir == 3) py = zoneBottom;
-
-			(void)px;
-			(void)py;
-		}
-	}
-
 	if (hasValidMap) {
 		ResolveOverlapWithMap(x_, y_, width_, height_, map);
 	}
@@ -742,6 +896,9 @@ void Boss::Update(Player& player, Map& map) {
 		}
 	}
 
+	// 移動後の追尾弾位置に対してもビーム相殺を反映
+	CancelHomingBulletsByBeam(player, beamRadius);
+
 	// 3. 各種タイマー減少
 	if (damageTimer_ > 0) damageTimer_--;
 	for (int i = 0; i < weakSpotCount_; i++) {
@@ -777,7 +934,6 @@ void Boss::Update(Player& player, Map& map) {
 	}
 
 	// 4. プレイヤーのビームとの当たり判定
-	const float beamRadius = 10.0f;
 	for (int i = 0; i < Player::kMaxBullets; i++) {
 		Bullet& bullet = player.bullets_[i];
 		if (!bullet.isActive) {
@@ -819,7 +975,7 @@ void Boss::Update(Player& player, Map& map) {
 							}
 						}
 
-						// すべての弱点 '2' を壊し切ったときのみバリア解除＆通常マップ復帰
+						// すべての弱点 '2' を壊し切ったときのみバリア解除＆通常マップ復帰＋ボス右側配置
 						if (GetRemainingWeakCount() <= 0) {
 							hasBarrier_ = false;
 							barrierPhase_ = 0;
@@ -827,6 +983,7 @@ void Boss::Update(Player& player, Map& map) {
 							if (hasValidMap) {
 								map.ClearWeaknessTiles();
 								map.SetPhaseMap(hpPhase_);
+								PlaceOnRightSafePosition(map);
 							}
 							mapChangeRequested_ = false;
 						}
@@ -841,7 +998,7 @@ void Boss::Update(Player& player, Map& map) {
 				if (CheckSegmentToBox(seg.startX, seg.startY, seg.endX, seg.endY, beamRadius, x_, y_, width_, height_)) {
 					hp_ -= 1;
 					damageTimer_ = 2;
-					UpdateBehaviorByHp();
+					UpdateBehaviorByHp(&map);
 
 					if (hp_ <= 0) {
 						hp_ = 0;
