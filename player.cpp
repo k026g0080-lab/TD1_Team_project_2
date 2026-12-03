@@ -564,9 +564,7 @@ void Player::Draw() {
 	int hpBarY = 50;
 	int hpBarWidth = 300;
 	int hpBarHeight = 30;
-	float hpRate = static_cast<float>(hp_) / maxHp_;
 	float hpRate = (maxHp_ > 0) ? (static_cast<float>(hp_) / static_cast<float>(maxHp_)) : 0.0f;
-
 
 	Novice::DrawBox(
 		hpBarX,

@@ -847,7 +847,6 @@ void Boss::Update(Player& player, Map& map) {
 
 	const bool hasValidMap = IsValidMapConfig();
 
-
 	// マップが切り替わったら棘・爆弾を消す（プレイヤーがワープするため）
 	if (map.GetShiftCount() != lastShiftCount_) {
 		lastShiftCount_ = map.GetShiftCount();
@@ -928,6 +927,20 @@ void Boss::Update(Player& player, Map& map) {
 			stateTimer_ = normalDuration_;
 		}
 		break;
+
+	case State::Stun:
+		if (stunTimer_ > 0) {
+			stunTimer_--;
+		}
+		stateTimer_ = stunTimer_;
+
+		if (stunTimer_ <= 0) {
+			stunTimer_ = 0;
+			state_ = State::Normal;
+			stateTimer_ = normalDuration_;
+			shootTimer_ = 0;
+		}
+		break;
 	}
 
 	// プレイヤーがボスのそばに行けないように接近制限エリアから押し戻す
@@ -948,19 +961,28 @@ void Boss::Update(Player& player, Map& map) {
 			float overlapTop = (py + ph) - zoneTop;
 			float overlapBottom = zoneBottom - py;
 
-	case State::Stun:
-		if (stunTimer_ > 0) {
-			stunTimer_--;
-		}
-		stateTimer_ = stunTimer_;
+			float minOverlap = overlapLeft;
+			float pushX = -overlapLeft;
+			float pushY = 0.0f;
 
-		if (stunTimer_ <= 0) {
-			stunTimer_ = 0;
-			state_ = State::Normal;
-			stateTimer_ = normalDuration_;
-			shootTimer_ = 0;
+			if (overlapRight < minOverlap) {
+				minOverlap = overlapRight;
+				pushX = overlapRight;
+				pushY = 0.0f;
+			}
+			if (overlapTop < minOverlap) {
+				minOverlap = overlapTop;
+				pushX = 0.0f;
+				pushY = -overlapTop;
+			}
+			if (overlapBottom < minOverlap) {
+				minOverlap = overlapBottom;
+				pushX = 0.0f;
+				pushY = overlapBottom;
+			}
+
+			player.SetPosition(px + pushX, py + pushY);
 		}
-		break;
 	}
 
 	if (hasValidMap) {
