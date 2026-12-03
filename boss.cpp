@@ -123,6 +123,9 @@ void Boss::Initialize() {
 
 	hpPhase_ = 0;
 	mapChangeRequested_ = false;
+	pendingMapChangeAfterStun_ = false;
+	stunTimer_ = 0;
+
 	chargeDuration_ = 90;
 	attackDuration_ = 90;
 	cooldownDuration_ = 60;
@@ -165,6 +168,7 @@ void Boss::Initialize() {
 
 	UpdateBehaviorByHp(nullptr);
 	mapChangeRequested_ = false;
+	pendingMapChangeAfterStun_ = false;
 }
 
 void Boss::UpdateBehaviorByHp(const Map* map) {
@@ -250,9 +254,14 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 		}
 
 		if (!hasBarrier_) {
-			mapChangeRequested_ = true;
-			if (map != nullptr) {
-				PlaceOnRightSafePosition(*map);
+			if (stunTimer_ > 0) {
+				pendingMapChangeAfterStun_ = true;
+			}
+			else {
+				mapChangeRequested_ = true;
+				if (map != nullptr) {
+					PlaceOnRightSafePosition(*map);
+				}
 			}
 		}
 	}
@@ -356,8 +365,14 @@ void Boss::PlaceOnRightSafePosition(const Map& map) {
 	x_ = candidateX;
 	y_ = candidateY;
 
-	state_ = State::Normal;
-	stateTimer_ = normalDuration_;
+	if (stunTimer_ > 0) {
+		state_ = State::Stun;
+		stateTimer_ = stunTimer_;
+	}
+	else {
+		state_ = State::Normal;
+		stateTimer_ = normalDuration_;
+	}
 	shootTimer_ = 0;
 
 	if (std::abs(speedY_) < 1.0f) {
@@ -372,6 +387,8 @@ void Boss::StartWeakPhase(int phase, Player& player, Map& map) {
 	barrierPhase_ = phase;
 	hasBarrier_ = true;
 	barrierTimer_ = 0;
+	stunTimer_ = 0;
+	pendingMapChangeAfterStun_ = false;
 
 	if (phase == 1) {
 		weakMaxHpPerSpot_ = 35;
@@ -481,6 +498,7 @@ void Boss::SanitizeState() {
 	}
 	if (barrierTimer_ < 0) barrierTimer_ = 0;
 	if (damageTimer_ < 0) damageTimer_ = 0;
+	if (stunTimer_ < 0) stunTimer_ = 0;
 
 	for (int i = 0; i < weakSpotCount_; i++) {
 		if (!IsValidFloat(weakSpots_[i].x)) weakSpots_[i].x = 0.0f;
@@ -713,7 +731,9 @@ void Boss::Update(Player& player, Map& map) {
 
 	const bool hasValidMap = IsValidMapConfig();
 
-	stateTimer_--;
+	if (state_ != State::Stun) {
+		stateTimer_--;
+	}
 
 	switch (state_) {
 	case State::Normal:
@@ -819,6 +839,29 @@ void Boss::Update(Player& player, Map& map) {
 			stateTimer_ = normalDuration_;
 		}
 		break;
+
+	case State::Stun:
+		if (stunTimer_ > 0) {
+			stunTimer_--;
+		}
+		stateTimer_ = stunTimer_;
+
+		if (stunTimer_ <= 0) {
+			stunTimer_ = 0;
+			state_ = State::Normal;
+			stateTimer_ = normalDuration_;
+			shootTimer_ = 0;
+
+			if (pendingMapChangeAfterStun_) {
+				pendingMapChangeAfterStun_ = false;
+				if (hasValidMap) {
+					map.SetPhaseMap(hpPhase_);
+					PlaceOnRightSafePosition(map);
+				}
+				mapChangeRequested_ = true;
+			}
+		}
+		break;
 	}
 
 	if (hasValidMap) {
@@ -889,7 +932,7 @@ void Boss::Update(Player& player, Map& map) {
 		if (weakSpots_[i].hitCooldown > 0) weakSpots_[i].hitCooldown--;
 	}
 
-	if (!hasBarrier_) {
+	if (!hasBarrier_ && stunTimer_ <= 0 && !pendingMapChangeAfterStun_) {
 		if (!phase1Triggered_ && hp_ <= (maxHp_ * 3) / 4) {
 			phase1Triggered_ = true;
 			StartWeakPhase(1, player, map);
@@ -970,9 +1013,11 @@ void Boss::Update(Player& player, Map& map) {
 							clearedBarrierCount_++;
 							if (hasValidMap) {
 								map.ClearWeaknessTiles();
-								map.SetPhaseMap(hpPhase_);
-								PlaceOnRightSafePosition(map);
 							}
+							state_ = State::Stun;
+							stunTimer_ = kStunDurationFrames;
+							stateTimer_ = stunTimer_;
+							pendingMapChangeAfterStun_ = true;
 							mapChangeRequested_ = false;
 						}
 						break;
@@ -997,7 +1042,13 @@ void Boss::Update(Player& player, Map& map) {
 				);
 
 				if (isHit && !wasBodyHit) {
-					hp_ -= player.beamDamage_;
+					float multiplier = (stunTimer_ > 0) ? kStunDamageMultiplier : 1.0f;
+					int finalDamage = static_cast<int>(std::round(static_cast<float>(player.beamDamage_) * multiplier));
+					if (player.beamDamage_ > 0 && finalDamage < 1) {
+						finalDamage = 1;
+					}
+
+					hp_ -= finalDamage;
 					damageTimer_ = 2;
 					UpdateBehaviorByHp(&map);
 
@@ -1075,6 +1126,9 @@ void Boss::Draw() {
 	unsigned int color = 0x8800FFFF;
 	if (damageTimer_ > 0) {
 		color = WHITE;
+	}
+	else if (stunTimer_ > 0) {
+		color = 0x66CCFFFF;
 	}
 	else if (hpPhase_ == 1) {
 		color = 0xAA00FFFF;
@@ -1193,4 +1247,9 @@ void Boss::Draw() {
 	Novice::DrawLine(t25X, barY - 4, t25X, barY + barHeight + 4, 0xFF4444);
 
 	Novice::ScreenPrintf(barX, barY + barHeight + 8, "BOSS PHASE: %d (HP %d / %d)", hpPhase_ + 1, hp_, maxHp_);
+
+	if (stunTimer_ > 0) {
+		float remainSec = static_cast<float>(stunTimer_) / 60.0f;
+		Novice::ScreenPrintf(barX, barY + barHeight + 28, "STUNNED! DMG x1.3 (%.1fs)", remainSec);
+	}
 }
