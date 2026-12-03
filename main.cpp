@@ -30,6 +30,14 @@ void SpawnEnemies(Enemy enemies[], int enemyCount, const Map& map, const Player&
 			float x = static_cast<float>(mapX * kMapChipSize);
 			float y = static_cast<float>(mapY * kMapChipSize);
 
+
+			if (map.IsSolidWorld(x + 32.0f, y + 32.0f)) continue;
+
+			float dx = x - player.GetX();
+			float dy = y - player.GetY();
+			if (dx * dx + dy * dy < 250.0f * 250.0f) continue;
+			if (x > 1400.0f) continue;
+
 			if (map.IsSolidWorld(x + 32.0f, y + 32.0f)) {
 				continue;
 			}
@@ -63,6 +71,7 @@ void ResetGame(Map& map, Player& player, Boss& boss, Enemy enemies[], int enemyC
 	map.Initialize();
 	player.Initialize();
 	boss.Initialize();
+
 	map.SetPhaseMap(boss.GetHpPhase());
 
 	for (int i = 0; i < enemyCount; i++) {
@@ -82,11 +91,21 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	char preKeys[256] = { 0 };
 	Player player;
 	Boss boss;
+
+
+	boss.Initialize();
+	map.SetPhaseMap(boss.GetHpPhase());
+	player.WarpToLeftSafePosition(map, 180.0f, 500.0f);
+	boss.NotifyMapChanged(map);
+
 	Enemy enemies[kEnemyCount];
 	GameScreen screen;
 
 	ResetGame(map, player, boss, enemies, kEnemyCount);
 	int previousShiftCount = map.GetShiftCount();
+
+
+	GameScreen screen;
 
 	// 後から画像を用意したら、下の空文字列を画像ファイルのパスに変更してください。
 	// 例: "Resources/title.png", "Resources/gameClear.png", "Resources/gameOver.png"
@@ -110,6 +129,10 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			screen.Draw();
 			if (screen.IsDecided()) {
 				ResetGame(map, player, boss, enemies, kEnemyCount);
+				map.SetPhaseMap(boss.GetHpPhase());
+				player.WarpToLeftSafePosition(map, 180.0f, 500.0f);
+				boss.NotifyMapChanged(map);
+				SpawnEnemies(enemies, kEnemyCount, map, player);
 				previousShiftCount = map.GetShiftCount();
 				scene = Scene::Play;
 			}
@@ -122,9 +145,18 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			if (boss.ConsumeMapChangeRequest()) {
 				if (boss.HasBarrier()) {
 					map.SetWeaknessMap(boss.GetBarrierPhase());
+
+				}
+				else {
+					map.SetPhaseMap(boss.GetHpPhase());
+				}
+				player.WarpToLeftSafePosition(map, 180.0f, player.GetY());
+				boss.NotifyMapChanged(map);
+
 				} else {
 					map.SetPhaseMap(boss.GetHpPhase());
 				}
+
 			}
 
 			for (int i = 0; i < kEnemyCount; i++) {
@@ -135,6 +167,10 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 			if (previousShiftCount != map.GetShiftCount()) {
 				previousShiftCount = map.GetShiftCount();
+
+				player.WarpToLeftSafePosition(map, 180.0f, player.GetY());
+				boss.NotifyMapChanged(map);
+
 				player.WarpToLeftArea(map);
 				SpawnEnemies(enemies, kEnemyCount, map, player);
 			}
@@ -149,7 +185,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			if (!boss.IsAlive()) {
 				screen.Start(GameScreen::Type::GameClear);
 				scene = Scene::GameClear;
-			} else if (player.IsDead()) {
+			}
+			else if (player.IsDead()) {
 				screen.Start(GameScreen::Type::GameOver);
 				scene = Scene::GameOver;
 			}

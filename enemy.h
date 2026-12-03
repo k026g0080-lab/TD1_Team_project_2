@@ -4,7 +4,6 @@
 
 class Enemy {
 public:
-
 	void Initialize(float x, float y);
 
 	void Update(Player& player);
@@ -15,6 +14,7 @@ public:
 		return isAlive_;
 	}
 
+
 	// 生成に失敗した敵などを無効にする
 	void Disable() {
 		isAlive_ = false;
@@ -22,6 +22,7 @@ public:
 			bullets_[i].isActive = false;
 		}
 	}
+
 	// 指定座標が敵の内部にあるか調べる
 	bool ContainsPoint(float x, float y) const {
 		return isAlive_ &&
@@ -30,8 +31,11 @@ public:
 			y >= y_ &&
 			y <= y_ + height_;
 	}
-private:
 
+	// プレイヤーのビームで敵弾を相殺する
+	void CancelBulletsByBeam(const Player& player, float beamHalfWidth = 6.0f);
+
+private:
 	// 敵の位置とサイズ
 	float x_ = 0.0f;
 	float y_ = 0.0f;
