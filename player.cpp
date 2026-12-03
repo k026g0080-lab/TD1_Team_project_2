@@ -41,6 +41,27 @@ void Player::Initialize() {
 	invincibleTimer_ = 0;
 
 	beamTexture_ = Novice::LoadTexture("./NoviceResources/white1x1.png");
+	// プレイヤー画像の読み込み
+	idleTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/playerIdle.png"
+	);
+
+	runTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/playerRun.png"
+	);
+
+	jumpTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/playerJump.png"
+	);
+
+	// アニメーションの初期化
+	animationState_ = AnimationState::Idle;
+
+	animationFrame_ = 0;
+	animationTimer_ = 0;
+
+	isFacingRight_ = true;
+	isWalkingBackward_ = false;
 }
 
 
@@ -85,6 +106,9 @@ void Player::Update(
 	// -----------------------------------------
 	// 1. プレイヤーの左右移動 & マップ（壁）との当たり判定
 	// -----------------------------------------
+// 移動前の座標を保存
+	float previousX = x_;
+
 	float moveX = 0.0f;
 	if (keys[DIK_A] || lStickX < -8000 || Novice::IsPressButton(0, kPadButton2)) {
 		moveX -= speed_;
@@ -222,6 +246,115 @@ void Player::Update(
 	// 照準を画面内に制限（1920x1080）
 	aimX_ = std::clamp(aimX_, 0.0f, 1920.0f);
 	aimY_ = std::clamp(aimY_, 0.0f, 1080.0f);
+
+	// -----------------------------------------
+// プレイヤーのアニメーション更新
+// -----------------------------------------
+
+// プレイヤーの中心座標
+	float playerCenterX = x_ + width_ / 2.0f;
+
+	// 照準の方向に体を向ける
+	if (aimX_ > playerCenterX) {
+		isFacingRight_ = true;
+	}
+	else if (aimX_ < playerCenterX) {
+		isFacingRight_ = false;
+	}
+
+	// 実際に移動した距離
+	float actualMoveX = x_ - previousX;
+
+	// 移動しているか
+	bool isMoving = std::abs(actualMoveX) > 0.01f;
+
+	// 後退しているか
+	isWalkingBackward_ =
+		(isFacingRight_ && actualMoveX < -0.01f) ||
+		(!isFacingRight_ && actualMoveX > 0.01f);
+
+	// 次のアニメーション状態
+	AnimationState nextState;
+
+	// 空中を最優先
+	if (!isGround_) {
+
+		nextState = AnimationState::Jump;
+
+	}
+	else if (isMoving) {
+
+		nextState = AnimationState::Run;
+
+	}
+	else {
+
+		nextState = AnimationState::Idle;
+
+	}
+
+	// アニメーションが切り替わったとき
+	if (animationState_ != nextState) {
+
+		animationState_ = nextState;
+		animationTimer_ = 0;
+
+		if (animationState_ == AnimationState::Run &&
+			isWalkingBackward_) {
+
+			animationFrame_ = kAnimationFrames - 1;
+
+		}
+		else {
+
+			animationFrame_ = 0;
+
+		}
+	}
+
+	// ジャンプ中は1枚の画像で固定
+	if (animationState_ == AnimationState::Jump) {
+
+		animationFrame_ = 0;
+
+	}
+	else {
+
+		animationTimer_++;
+
+		// 状態に応じて再生速度を変更
+		int interval =
+			(animationState_ == AnimationState::Run)
+			? runInterval_
+			: idleInterval_;
+
+		if (animationTimer_ >= interval) {
+
+			animationTimer_ = 0;
+
+			// 後退中は逆再生
+			if (animationState_ == AnimationState::Run &&
+				isWalkingBackward_) {
+
+				animationFrame_--;
+
+				if (animationFrame_ < 0) {
+					animationFrame_ = kAnimationFrames - 1;
+				}
+
+			}
+			else {
+
+				// 通常再生
+				animationFrame_++;
+
+				if (animationFrame_ >= kAnimationFrames) {
+					animationFrame_ = 0;
+				}
+
+			}
+		}
+	}
 
 	// -----------------------------------------
 	// 4. 射撃
@@ -425,23 +558,76 @@ void Player::Update(
 void Player::Draw() {
 
 	
-	// プレイヤー本体
-	if (invincibleTimer_ == 0 || invincibleTimer_ % 10 < 5) {
+	// -----------------------------------------
+	// プレイヤー本体のアニメーション描画
+	// -----------------------------------------
 
-		Novice::DrawBox(
-			static_cast<int>(x_),
-			static_cast<int>(y_),
-			static_cast<int>(width_),
-			static_cast<int>(height_),
-			0.0f,
-			RED,
-			kFillModeSolid
+	// 使用する画像
+	int texture = idleTexture_;
+
+	// スプライトシートの切り出し位置
+	int srcX = animationFrame_ * kSpriteSize;
+
+	// アニメーション状態によって画像を変更
+	switch (animationState_) {
+
+	case AnimationState::Idle:
+
+		texture = idleTexture_;
+		break;
+
+	case AnimationState::Run:
+
+		texture = runTexture_;
+		break;
+
+	case AnimationState::Jump:
+
+		texture = jumpTexture_;
+		srcX = 0;
+		break;
+	}
+
+	// 当たり判定の中心と画像の中心を合わせる
+	int drawX = static_cast<int>(
+		x_ + width_ / 2.0f - spriteWidth_ / 2.0f
+		);
+
+	// 画像の足元を当たり判定の底に合わせる
+	int drawY = static_cast<int>(
+		y_ + height_ - spriteHeight_
+		);
+
+	int left = drawX;
+	int right = drawX + static_cast<int>(spriteWidth_);
+
+	int top = drawY;
+	int bottom = drawY + static_cast<int>(spriteHeight_);
+
+	// 左向きの場合は左右反転
+	if (!isFacingRight_) {
+		std::swap(left, right);
+	}
+
+	// 無敵時間中は点滅
+	if (invincibleTimer_ == 0 ||
+		invincibleTimer_ % 10 < 5) {
+
+		Novice::DrawQuad(
+			left, top,
+			right, top,
+			left, bottom,
+			right, bottom,
+
+			srcX, 0,
+			kSpriteSize, kSpriteSize,
+
+			texture,
+			WHITE
 		);
 	}
 
 	
-	
-
 	// 照準
 	Novice::DrawEllipse(
 		static_cast<int>(aimX_),

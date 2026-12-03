@@ -135,6 +135,42 @@ private:
 
     int beamTexture_ = -1;
 
+    // プレイヤーの画像
+    int idleTexture_ = -1;
+    int runTexture_ = -1;
+    int jumpTexture_ = -1;
+
+    // アニメーションの状態
+    enum class AnimationState {
+        Idle,
+        Run,
+        Jump
+    };
+
+    AnimationState animationState_ = AnimationState::Idle;
+
+    // アニメーション管理
+    int animationFrame_ = 0;
+    int animationTimer_ = 0;
+
+    // コマの切り替え間隔
+    int idleInterval_ = 8;
+    int runInterval_ = 4;
+
+    // スプライトシートの設定
+    static const int kSpriteSize = 256;
+    static const int kAnimationFrames = 8;
+
+    // 描画サイズ
+    float spriteWidth_ = 128.0f;
+    float spriteHeight_ = 128.0f;
+
+    // 体の向き
+    bool isFacingRight_ = true;
+
+    // 後退しているか
+    bool isWalkingBackward_ = false;
+
     float aimAngle_ = 0.0f;
     float aimDistance_ = 100.0f; //標準の距離
     float aimSpeed_ = 30.0f;
