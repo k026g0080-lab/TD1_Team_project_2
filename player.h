@@ -1,115 +1,153 @@
 #pragma once
 #include "map.h"
+#include <algorithm>
+
 class Enemy;
 
 struct BeamSegment {
-    float startX;
-    float startY;
+	float startX = 0.0f;
+	float startY = 0.0f;
 
-    float endX;
-    float endY;
+	float endX = 0.0f;
+	float endY = 0.0f;
 };
 
 struct Bullet {
+	static const int kMaxReflections = 5;
 
-    static const int kMaxReflections = 5;
+	// 最初のビーム + 反射後の5本
+	BeamSegment segments[kMaxReflections + 1] = {};
 
-    // 最初のビーム + 反射後の5本
-    BeamSegment segments[kMaxReflections + 1];
+	// 実際に使用している線分の数
+	int segmentCount = 0;
 
-    // 実際に使用している線分の数
-    int segmentCount;
+	// 表示時間
+	int timer = 0;
 
-    // 表示時間
-    int timer;
+	// 発射したフレームかどうか
+	bool isNewShot = false;
 
-    bool isActive;
+	bool isActive = false;
 };
+
 class Player {
 public:
+	// 初期化
+	void Initialize();
 
-    // 初期化
-    void Initialize();
+	// 更新
+	void Update(
+		const char* keys,
+		const char* preKeys,
+		const Map& map,
+		Enemy enemies[],
+		int enemyCount
+	);
 
-    // 更新
-    void Update(
-        const char* keys,
-        const char* preKeys,
-        const Map& map,
-        Enemy enemies[],
-        int enemyCount
-    );
-    // 描画
-    void Draw();
+	// 描画
+	void Draw();
 
-    // 弾の設定
-    static const int kMaxBullets = 100;
+	// マップ切り替え時に指定量だけ移動
+	void ShiftBy(float offsetX, float offsetY, const Map& map);
 
-    Bullet bullets_[kMaxBullets] = {};
+	// マップ切り替え時に左エリアへワープ
+	void WarpToLeftArea(const Map& map, float targetX = 180.0f, float targetY = 500.0f);
 
-    // ビームの最大射程
-    float beamRange_ = 2000.0f;
+	// 弾の設定
+	static const int kMaxBullets = 100;
+	Bullet bullets_[kMaxBullets] = {};
 
-    // ビームの初期の太さ
-    float beamWidth_ = 12.0f;
+	// ビームの最大射程
+	float beamRange_ = 2000.0f;
 
-    // ビームの表示時間
-    int beamDuration_ = 8;
+	// ビームの初期の太さ
+	float beamWidth_ = 12.0f;
 
-    // 連射間隔
-    int shotInterval_ = 15;
+	// ビームの表示時間
+	int beamDuration_ = 8;
 
-    // 次の発射までの時間
-    int shotTimer_ = 0;
+	// ビーム1ヒットあたりの攻撃力
+	int beamDamage_ = 7;
 
-    // 最大反射回数
-    int maxReflections_ = 5;
-    // player.h の public: の中に追加
+	// 連射間隔
+	int shotInterval_ = 15;
 
-   // 座標・サイズ取得用ゲッター
-    float GetX() const { return x_; }
-    float GetY() const { return y_; }
-    float GetWidth() const { return width_; }
-    float GetHeight() const { return height_; }
+	// 次の発射までの時間
+	int shotTimer_ = 0;
 
-    // 被弾時（即ゲームオーバー）
-    void OnHit() { isDead_ = true; }
+	// 最大反射回数
+	int maxReflections_ = 5;
 
-    // 死亡したか
-    bool IsDead() const { return isDead_; }
+	// 座標・サイズ取得用ゲッター
+	float GetX() const { return x_; }
+	float GetY() const { return y_; }
+	float GetWidth() const { return width_; }
+	float GetHeight() const { return height_; }
+
+	// 座標設定（ボス接近制限押し戻し用）
+	void SetPosition(float x, float y) {
+		x_ = std::clamp(x, 0.0f, 1920.0f - width_);
+		y_ = std::clamp(y, 0.0f, 1080.0f - height_);
+	}
+
+	// 被弾時
+	void OnHit() {
+		if (invincibleTimer_ > 0 || isDead_) {
+			return;
+		}
+
+		hp_--;
+		invincibleTimer_ = invincibleDuration_;
+
+		if (hp_ <= 0) {
+			hp_ = 0;
+			isDead_ = true;
+		}
+	}
+
+	// 死亡したか
+	bool IsDead() const { return isDead_; }
 
 private:
-    // プレイヤーの座標
-    float x_ = 200.0f;
-    float y_ = 500.0f;
+	// プレイヤーの座標
+	float x_ = 200.0f;
+	float y_ = 500.0f;
 
-    // プレイヤーのサイズ
-    float width_ = 64.0f;
-    float height_ = 64.0f;
+	// プレイヤーのサイズ
+	float width_ = 64.0f;
+	float height_ = 64.0f;
 
-    // 移動速度
-    float speed_ = 15.0f;
+	// 移動速度
+	float speed_ = 15.0f;
 
-    // 死亡フラグ
-    bool isDead_ = false;
+	// 死亡フラグ
+	bool isDead_ = false;
 
-    // ジャンプ・重力
-    float velocityY_ = 0.0f;
-    float gravity_ = 1.0f;
-    float jumpPower_ = -30.0f;
+	// HP
+	int maxHp_ = 5;
+	int hp_ = 5;
 
-    // 地面にいるか
-    bool isGround_ = false;
+	// 無敵時間
+	int invincibleTimer_ = 0;
+	int invincibleDuration_ = 60;
 
-    int beamTexture_ = -1;
+	// ジャンプ・重力
+	float velocityY_ = 0.0f;
+	float gravity_ = 1.0f;
+	float jumpPower_ = -30.0f;
 
-    float aimAngle_ = 0.0f;
-    float aimDistance_ = 100.0f; //標準の距離
-    float aimSpeed_ = 30.0f;
+	// 地面にいるか
+	bool isGround_ = false;
 
-    int preMouseX_ = 0;
-    int preMouseY_ = 0;
-    float aimX_ = 960.0f;
-    float aimY_ = 540.0f;
-    bool isMouseWarped_ = false;
+	int beamTexture_ = -1;
+
+	float aimAngle_ = 0.0f;
+	float aimDistance_ = 100.0f;
+	float aimSpeed_ = 30.0f;
+
+	int preMouseX_ = 0;
+	int preMouseY_ = 0;
+	float aimX_ = 960.0f;
+	float aimY_ = 540.0f;
+	bool isMouseWarped_ = false;
 };
