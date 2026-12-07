@@ -268,4 +268,17 @@ private:
 	// マップ切り替え検知・描画用テクスチャ
 	int lastShiftCount_ = -1;
 	int whiteTexture_ = -1;
+
+	// ボスの画像
+	int bossTexture_ = -1;
+
+	// アニメーション管理
+	int animationFrame_ = 0;
+	int animationTimer_ = 0;
+
+	// アニメーション設定
+	static const int kBossSpriteSize = 400;
+	static const int kBossAnimationFrames = 5;
+
+	int animationInterval_ = 8;
 };
