@@ -254,6 +254,17 @@ void Boss::Initialize() {
 		whiteTexture_ = Novice::LoadTexture("./NoviceResources/white1x1.png");
 	}
 
+	// ボスの画像を読み込む
+	if (bossTexture_ < 0) {
+		bossTexture_ = Novice::LoadTexture(
+			"./NoviceResources/Resources/bossIdle.png"
+		);
+	}
+
+	// アニメーションの初期化
+	animationFrame_ = 0;
+	animationTimer_ = 0;
+
 	UpdateBehaviorByHp(nullptr);
 
 	mapChangeRequested_ = false;
@@ -846,6 +857,20 @@ void Boss::Update(Player& player, Map& map) {
 		return;
 	}
 
+	// ボスのアニメーション更新
+	animationTimer_++;
+
+	if (animationTimer_ >= animationInterval_) {
+
+		animationTimer_ = 0;
+
+		animationFrame_++;
+
+		if (animationFrame_ >= kBossAnimationFrames) {
+			animationFrame_ = 0;
+		}
+	}
+
 	const bool hasValidMap = IsValidMapConfig();
 
 	// マップが切り替わったら棘・爆弾を消す（プレイヤーがワープするため）
@@ -1253,31 +1278,44 @@ void Boss::Draw() {
 	DrawBombs();
 	DrawExplosions();
 
-	unsigned int color = 0x8800FFFF;
+	// ==========================================
+	// ボス本体のアニメーション描画
+	// ==========================================
+
+	// スプライトシートの切り出し位置
+	int srcX = animationFrame_ * kBossSpriteSize;
+
+	// 描画座標
+	int left = static_cast<int>(x_);
+	int right = static_cast<int>(x_ + width_);
+
+	int top = static_cast<int>(y_);
+	int bottom = static_cast<int>(y_ + height_);
+
+	// 基本色
+	unsigned int color = WHITE;
+
+	// ダメージを受けたときに赤く点滅
 	if (damageTimer_ > 0) {
-		color = WHITE;
+		color = 0xFF5555FF;
 	}
+	// スタン中は青白くする
 	else if (stunTimer_ > 0 || state_ == State::Stun) {
-		color = 0x66CCFFFF;
-	}
-	else if (hpPhase_ == 1) {
-		color = 0xAA00FFFF;
-	}
-	else if (hpPhase_ == 2) {
-		color = 0xFF00AAFF;
-	}
-	else if (hpPhase_ == 3) {
-		color = 0xFF2244FF;
+		color = 0x99CCFFFF;
 	}
 
-	Novice::DrawBox(
-		static_cast<int>(x_),
-		static_cast<int>(y_),
-		static_cast<int>(width_),
-		static_cast<int>(height_),
-		0.0f,
-		color,
-		kFillModeSolid
+	// ボスの画像描画
+	Novice::DrawQuad(
+		left, top,
+		right, top,
+		left, bottom,
+		right, bottom,
+
+		srcX, 0,
+		kBossSpriteSize, kBossSpriteSize,
+
+		bossTexture_,
+		color
 	);
 
 	Novice::DrawBox(
