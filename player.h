@@ -129,8 +129,8 @@ private:
 	bool isDead_ = false;
 
 	// HP
-	int maxHp_ = 5;
-	int hp_ = 5;
+	int maxHp_ = 10;
+	int hp_ = 10;
 
 	// 無敵時間
 	int invincibleTimer_ = 0;

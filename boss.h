@@ -174,8 +174,8 @@ private:
 	float minX_ = 1120.0f;
 	float maxX_ = 1660.0f;
 
-	int maxHp_ = 1000;
-	int hp_ = 1000;
+	int maxHp_ = 1500;
+	int hp_ = 1500;
 	bool isAlive_ = true;
 
 	int hpPhase_ = 0;
