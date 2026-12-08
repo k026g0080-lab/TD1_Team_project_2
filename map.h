@@ -66,4 +66,10 @@ private:
 
 	// 床の背景画像
 	int floorTexture_ = -1;
+
+    // 通常フェーズの壁画像
+	int phaseWallTextures_[4] = { -1, -1, -1, -1 };
+
+	// 弱点出現フェーズの壁画像
+	int weakWallTextures_[3] = { -1, -1, -1 };
 };

@@ -156,6 +156,9 @@ private:
 	// ビームの現在の角度（ラジアン。π = 真左）
 	float GetBeamAngle() const;
 
+	// ビームの発射位置
+	float GetBeamStartX() const;
+
 	// 棘の現在の高さ（予兆中・引っ込み後は 0）
 	float GetSpikeHeight(const Spike& spike) const;
 
@@ -272,6 +275,67 @@ private:
 
 	// ボスの画像
 	int bossTexture_ = -1;
+
+	// ダウン・バリア画像
+	int downStartTexture_ = -1;
+	int downLoopTexture_ = -1;
+	int barrierTexture_ = -1;
+
+	// 攻撃・弱点リソース
+	int beamStartTexture_ = -1;
+	int beamLoopTexture_ = -1;
+	int weakPointTexture_ = -1;
+	int bossBulletTexture_ = -1;
+
+	// ビーム発射時
+	static const int kBeamStartFrames = 5;
+	static const int kBeamStartWidth = 1920;
+	static const int kBeamStartHeight = 128;
+	static const int kBeamStartInterval = 3;
+
+	// ビーム発射中
+	static const int kBeamLoopFrames = 6;
+	static const int kBeamLoopWidth = 1920;
+	static const int kBeamLoopHeight = 129;
+	static const int kBeamLoopInterval = 4;
+
+	// ダウン開始アニメーション
+	static const int kDownStartFrames = 8;
+	static const int kDownStartSpriteSize = 400;
+	static const int kDownStartInterval = 5;
+
+	// ダウン中アニメーション
+	static const int kDownLoopFrames = 11;
+	static const int kDownLoopSpriteSize = 400;
+	static const int kDownLoopInterval = 6;
+
+	// バリアのフェードイン
+	float barrierAlpha_ = 0.0f;
+	float barrierFadeSpeed_ = 0.05f;
+	float barrierMaxAlpha_ = 0.35f;
+
+	// バリアの回転
+	float barrierAngle_ = 0.0f;
+	float barrierRotateSpeed_ = 0.005f;
+
+	// ボスの基本描画サイズ
+	float bossDrawSize_ = 300.0f;
+
+	// ビームの発射位置の微調整
+	float beamOffsetX_ = 0.0f;
+
+	// ぶよぶよする演出
+	float wobbleAngle_ = 0.0f;
+	float wobbleSpeed_ = 0.045f;
+	float wobbleAmount_ = 0.035f;
+
+	// 被弾シェイク
+	int hitEffectTimer_ = 0;
+	int hitEffectDuration_ = 12;
+
+	float hitShakePower_ = 5.0f;
+	float hitShakeX_ = 0.0f;
+	float hitShakeY_ = 0.0f;
 
 	// アニメーション管理
 	int animationFrame_ = 0;
