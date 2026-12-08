@@ -2,6 +2,7 @@
 #include <Novice.h>
 #include <cmath>
 #include <algorithm>
+#include <cstdlib>
 
 namespace {
 
@@ -49,18 +50,53 @@ namespace {
 }
 
 // 初期化
-void Enemy::Initialize(float x, float y) {
-	x_ = x;
-	y_ = y;
+void Enemy::Initialize(float x, float y, int shootDelay) {
+	Relocate(x, y);
+	moveDirection_ = (std::rand() % 2 == 0) ? -1.0f : 1.0f;
+	floatTimer_ = 0;
 
 	hp_ = 30;
 	isAlive_ = true;
 
 	damageTimer_ = 0;
-	shootTimer_ = 60;
+	shootTimer_ = shootDelay;
+}
+
+void Enemy::Relocate(float x, float y) {
+	x_ = x;
+	y_ = y;
+	anchorX_ = x;
+	anchorY_ = y;
 
 	for (int i = 0; i < kMaxBullets; i++) {
 		bullets_[i].isActive = false;
+	}
+}
+
+// 敵の四隅が壁に入るかどうか
+bool Enemy::IsBlocked(float x, float y, const Map& map) const {
+	float right = x + width_ - 0.001f;
+	float bottom = y + height_ - 0.001f;
+	return map.IsSolidWorld(x, y) ||
+		map.IsSolidWorld(right, y) ||
+		map.IsSolidWorld(x, bottom) ||
+		map.IsSolidWorld(right, bottom);
+}
+
+// 出現した場所を中心に、左右に往復しながら上下に揺れる
+void Enemy::Move(const Map& map) {
+	float nextX = x_ + moveDirection_ * moveSpeed_;
+	if (std::abs(nextX - anchorX_) > moveRange_ || IsBlocked(nextX, y_, map)) {
+		moveDirection_ *= -1.0f; // 端か壁で折り返す
+	} else {
+		x_ = nextX;
+	}
+
+	floatTimer_++;
+	float targetY = anchorY_ + std::sin(static_cast<float>(floatTimer_) * 0.05f) * floatHeight_;
+	float nextY = y_ + (std::max)(-2.0f, (std::min)(2.0f, targetY - y_));
+	if (!IsBlocked(x_, nextY, map)) {
+		y_ = nextY;
 	}
 }
 
@@ -87,8 +123,7 @@ bool Enemy::CheckBeamCollision(
 		if (x1 < minX || x1 > maxX) {
 			return false;
 		}
-	}
-	else {
+	} else {
 		float t1 = (minX - x1) / dx;
 		float t2 = (maxX - x1) / dx;
 
@@ -108,8 +143,7 @@ bool Enemy::CheckBeamCollision(
 		if (y1 < minY || y1 > maxY) {
 			return false;
 		}
-	}
-	else {
+	} else {
 		float t1 = (minY - y1) / dy;
 		float t2 = (maxY - y1) / dy;
 
@@ -175,7 +209,7 @@ void Enemy::CancelBulletsByBeam(const Player& player, float beamHalfWidth) {
 }
 
 // 更新
-void Enemy::Update(Player& player) {
+void Enemy::Update(Player& player, const Map& map) {
 	CancelBulletsByBeam(player, 6.0f);
 
 	if (!isAlive_) {
@@ -349,6 +383,13 @@ void Enemy::Update(Player& player) {
 		if (!isAlive_) {
 			break;
 		}
+	}
+
+	// --------------------------------
+	// 移動（ビームは移動前の位置で計算されているので、判定の後に動かす）
+	// --------------------------------
+	if (isAlive_) {
+		Move(map);
 	}
 }
 
