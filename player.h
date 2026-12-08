@@ -139,7 +139,7 @@ private:
 	// ジャンプ・重力
 	float velocityY_ = 0.0f;
 	float gravity_ = 1.0f;
-	float jumpPower_ = -30.0f;
+	float jumpPower_ = -20.0f;
 
 	// 地面にいるか
 	bool isGround_ = false;
@@ -148,7 +148,7 @@ private:
 	int wallContact_ = 0;
 	float wallSlideSpeed_ = 3.0f;
 	float wallJumpSpeedX_ = 16.0f;
-	float wallJumpPowerY_ = -28.0f;
+	float wallJumpPowerY_ = -15.0f;
 	int wallJumpLockTimer_ = 0;
 	int wallJumpLockDuration_ = 8;
 	int lastWallJumpDirX_ = 0;
