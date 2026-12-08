@@ -63,8 +63,7 @@ namespace {
 			if (x1 < minX || x1 > maxX) {
 				return false;
 			}
-		}
-		else {
+		} else {
 			float invDx = 1.0f / dx;
 			float t1 = (minX - x1) * invDx;
 			float t2 = (maxX - x1) * invDx;
@@ -82,8 +81,7 @@ namespace {
 			if (y1 < minY || y1 > maxY) {
 				return false;
 			}
-		}
-		else {
+		} else {
 			float invDy = 1.0f / dy;
 			float t1 = (minY - y1) * invDy;
 			float t2 = (maxY - y1) * invDy;
@@ -282,14 +280,11 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 
 	if (hpRatio <= 0.25f) {
 		nextPhase = 3; // HP 25%以下
-	}
-	else if (hpRatio <= 0.50f) {
+	} else if (hpRatio <= 0.50f) {
 		nextPhase = 2; // HP 50%以下（25%超）
-	}
-	else if (hpRatio <= 0.75f) {
+	} else if (hpRatio <= 0.75f) {
 		nextPhase = 1; // HP 75%以下（50%超）
-	}
-	else {
+	} else {
 		nextPhase = 0; // HP 100% 〜 75%超
 	}
 
@@ -349,8 +344,7 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 		if (!hasBarrier_) {
 			if (stunTimer_ > 0 || state_ == State::Stun) {
 				pendingMapChangeAfterStun_ = true;
-			}
-			else {
+			} else {
 				mapChangeRequested_ = true;
 				if (map != nullptr) {
 					PlaceOnRightSafePosition(*map);
@@ -453,8 +447,7 @@ void Boss::PlaceOnRightSafePosition(const Map& map) {
 	if (stunTimer_ > 0 || state_ == State::Stun) {
 		state_ = State::Stun;
 		stateTimer_ = stunTimer_;
-	}
-	else {
+	} else {
 		state_ = State::Normal;
 		stateTimer_ = normalDuration_;
 	}
@@ -516,11 +509,9 @@ void Boss::StartWeakPhase(int phase, Player& player, Map& map) {
 
 	if (phase == 1) {
 		weakMaxHpPerSpot_ = 35;
-	}
-	else if (phase == 2) {
+	} else if (phase == 2) {
 		weakMaxHpPerSpot_ = 45;
-	}
-	else {
+	} else {
 		weakMaxHpPerSpot_ = 55;
 	}
 
@@ -953,8 +944,7 @@ void Boss::Update(Player& player, Map& map) {
 		if (hasValidMap) {
 			SyncWeaknessesFromMap(map);
 		}
-	}
-	else {
+	} else {
 		barrierTimer_ = 0;
 	}
 
@@ -1033,8 +1023,7 @@ void Boss::Update(Player& player, Map& map) {
 					j = segCount;
 					break;
 				}
-			}
-			else {
+			} else {
 				// ボス本体との当たり判定
 				bool isHit = CheckSegmentToBox(
 					seg.startX,
@@ -1230,6 +1219,15 @@ void Boss::Draw() {
 			Novice::DrawBox(weakBarX - 2, weakBarY - 2, weakBarW + 4, weakBarH + 4, 0.0f, BLACK, kFillModeSolid);
 			Novice::DrawBox(weakBarX, weakBarY, curWeakW, weakBarH, 0.0f, 0xFFAA00FF, kFillModeSolid);
 		}
+
+		Novice::ScreenPrintf(
+			680,
+			74,
+			"WEAKNESSES REMAINING: %d / %d (HP %d%% STAGE)",
+			GetRemainingWeakCount(),
+			weakSpotCount_,
+			(barrierPhase_ == 1) ? 75 : (barrierPhase_ == 2) ? 50 : 25
+		);
 	}
 
 	int barMaxWidth = 800;
@@ -1371,8 +1369,7 @@ void Boss::UpdateBulletAttack(Player& player) {
 		// HP50%以降は同じ弾幕をもう1回すぐ撃つ（2連射）
 		repeatPending_ = (hpPhase_ >= 2) ? 1 : 0;
 		repeatTimer_ = kBulletRepeatGap;
-	}
-	else if (repeatPending_ > 0) {
+	} else if (repeatPending_ > 0) {
 		repeatTimer_--;
 		if (repeatTimer_ <= 0) {
 			FireBulletVolley(player);
@@ -1597,8 +1594,7 @@ void Boss::UpdateBombs(Player& player, const Map& map) {
 		float edgeX = nextX + ((bomb.velocityX > 0.0f) ? bomb.radius : -bomb.radius);
 		if (!inWall && map.IsSolidWorld(edgeX, bomb.y)) {
 			bomb.velocityX = -bomb.velocityX;
-		}
-		else {
+		} else {
 			bomb.x = nextX;
 		}
 
@@ -1606,8 +1602,7 @@ void Boss::UpdateBombs(Player& player, const Map& map) {
 		float edgeY = nextY + ((bomb.velocityY > 0.0f) ? bomb.radius : -bomb.radius);
 		if (!inWall && map.IsSolidWorld(bomb.x, edgeY)) {
 			bomb.velocityY = -bomb.velocityY;
-		}
-		else {
+		} else {
 			bomb.y = nextY;
 		}
 
@@ -1720,8 +1715,7 @@ void Boss::DrawBeamEffects() const {
 			float angle = kPi + startOffset;
 			DrawThickSegment(x_, centerY, x_ + std::cos(angle) * kBeamLength, centerY + std::sin(angle) * kBeamLength,
 				beamHeight_, whiteTexture_, 0xFF000044);
-		}
-		else {
+		} else {
 			int warnY = static_cast<int>(centerY - beamHeight_ / 2.0f);
 			Novice::DrawBox(0, warnY, static_cast<int>(x_), static_cast<int>(beamHeight_), 0.0f, 0xFF000044, kFillModeSolid);
 		}
@@ -1787,8 +1781,7 @@ void Boss::DrawBombs() const {
 		bool blink = false;
 		if (bomb.timer < 120) {
 			blink = (bomb.timer / 4) % 2 == 0;
-		}
-		else if (bomb.timer < 240) {
+		} else if (bomb.timer < 240) {
 			blink = (bomb.timer / 10) % 2 == 0;
 		}
 
