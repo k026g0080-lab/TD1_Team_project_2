@@ -165,9 +165,9 @@ namespace {
 
 	const int (*GetWeaknessLayoutByPhase(int weakPhase))[kMapWidth] {
 		switch (weakPhase) {
-		case 1:  return kWeak75Map; // HP 75% 弱点専用マップ
-		case 2:  return kWeak50Map; // HP 50% 弱点専用マップ
-		case 3:  return kWeak25Map; // HP 25% 弱点専用マップ
+		case 1:  return kWeak75Map;
+		case 2:  return kWeak50Map;
+		case 3:  return kWeak25Map;
 		default: return kPhase0Map;
 		}
 	}
@@ -183,10 +183,25 @@ namespace {
 }
 
 void Map::Initialize() {
+
 	currentPhase_ = 0;
 	isWeaknessMap_ = false;
 	shiftCount_ = 0;
 	CopyLayout(tiles_, kPhase0Map);
+
+	// 壁の背景画像
+	if (backgroundTexture_ < 0) {
+		backgroundTexture_ = Novice::LoadTexture(
+			"./NoviceResources/Resources/MapBackGround.png"
+		);
+	}
+
+	// 床の背景画像
+	if (floorTexture_ < 0) {
+		floorTexture_ = Novice::LoadTexture(
+			"./NoviceResources/Resources/MapFloor.png"
+		);
+	}
 }
 
 void Map::SetPhaseMap(int phase) {
@@ -209,11 +224,32 @@ void Map::Update() {
 }
 
 void Map::Draw() const {
+
+	// 壁の背景（奥）
+	Novice::DrawSprite(
+		0, 0,
+		backgroundTexture_,
+		1.0f, 1.0f,
+		0.0f,
+		WHITE
+	);
+
+	// 床の背景（手前）
+	Novice::DrawSprite(
+		0, 0,
+		floorTexture_,
+		1.0f, 1.0f,
+		0.0f,
+		WHITE
+	);
+
+	// 以下は既存の処理
 	unsigned int wallColor = 0x3A4A66FF;
+
 	if (isWeaknessMap_) {
-		if (currentPhase_ == 1) wallColor = 0x887722FF; // 75%弱点専用マップ色
-		else if (currentPhase_ == 2) wallColor = 0x885522FF; // 50%弱点専用マップ色
-		else wallColor = 0x882244FF; // 25%弱点専用マップ色
+		if (currentPhase_ == 1) wallColor = 0x887722FF;
+		else if (currentPhase_ == 2) wallColor = 0x885522FF;
+		else wallColor = 0x882244FF;
 	}
 	else {
 		if (currentPhase_ == 1) wallColor = 0x3A6658FF;
@@ -227,11 +263,21 @@ void Map::Draw() const {
 			int y = r * kMapChipSize;
 
 			if (tiles_[r][c] == 1) {
-				Novice::DrawBox(x, y, kMapChipSize, kMapChipSize, 0.0f, wallColor, kFillModeSolid);
-				Novice::DrawBox(x, y, kMapChipSize, kMapChipSize, 0.0f, 0x99BBDDFF, kFillModeWireFrame);
+
+				// 外周の壁・天井・床は描画しない
+				if (r < 2 || r >= kMapHeight - 2 ||
+					c == 0 || c == kMapWidth - 1) {
+					continue;
+				}
+
+				// ステージ内部の障害物は描画する
+				Novice::DrawBox(x, y, kMapChipSize, kMapChipSize,
+					0.0f, wallColor, kFillModeSolid);
+
+				Novice::DrawBox(x, y, kMapChipSize, kMapChipSize,
+					0.0f, 0x99BBDDFF, kFillModeWireFrame);
 			}
 			else if (tiles_[r][c] == 2) {
-				// 弱点タイル（'2'）の目印表示
 				Novice::DrawBox(x + 8, y + 8, kMapChipSize - 16, kMapChipSize - 16, 0.0f, 0xFFAA0044, kFillModeSolid);
 				Novice::DrawBox(x + 4, y + 4, kMapChipSize - 8, kMapChipSize - 8, 0.0f, 0xFFDD00FF, kFillModeWireFrame);
 			}

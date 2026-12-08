@@ -45,4 +45,10 @@ private:
 	int currentPhase_ = 0;
 	bool isWeaknessMap_ = false;
 	int shiftCount_ = 0;
+
+	// 背景画像
+	int backgroundTexture_ = -1;
+
+	// 床の背景画像
+	int floorTexture_ = -1;
 };

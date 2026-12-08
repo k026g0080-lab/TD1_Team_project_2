@@ -33,17 +33,93 @@ void Player::Initialize() {
 	invincibleTimer_ = 0;
 
 	beamTexture_ = Novice::LoadTexture("./NoviceResources/white1x1.png");
+
+	// プレイヤー画像の読み込み
+	idleTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/playerIdle.png"
+	);
+
+	runTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/playerRun.png"
+	);
+
+	backTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/playerBack.png"
+	);
+
+	jumpTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/playerJump.png"
+	);
+
+	// アニメーションの初期化
+	animationState_ = AnimationState::Idle;
+
+	animationFrame_ = 0;
+	animationTimer_ = 0;
+
+	isFacingRight_ = true;
 }
 
-void Player::ShiftBy(float offsetX, float offsetY, const Map& map) {
-	x_ = std::clamp(x_ + offsetX, 0.0f, 1920.0f - width_);
-	y_ = std::clamp(y_ + offsetY, 0.0f, 1080.0f - height_);
+bool Player::IsBoxCollidingWithMap(float boxX, float boxY, float boxW, float boxH, const Map& map) const {
+	if (kMapChipSize <= 0 || kMapWidth <= 0 || kMapHeight <= 0) {
+		return false;
+	}
+
+	const float fTile = static_cast<float>(kMapChipSize);
+	const float eps = 0.001f;
+
+	int leftCol = (std::max)(0, static_cast<int>(std::floor(boxX / fTile)));
+	int rightCol = (std::min)(kMapWidth - 1, static_cast<int>(std::floor((boxX + boxW - eps) / fTile)));
+	int topRow = (std::max)(0, static_cast<int>(std::floor(boxY / fTile)));
+	int bottomRow = (std::min)(kMapHeight - 1, static_cast<int>(std::floor((boxY + boxH - eps) / fTile)));
+
+	for (int r = topRow; r <= bottomRow; ++r) {
+		for (int c = leftCol; c <= rightCol; ++c) {
+			if (map.IsSolid(c, r)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void Player::WarpToLeftSafePosition(const Map& map, float spawnX, float spawnY) {
+	float candidateX = std::clamp(spawnX, 32.0f, 720.0f - width_);
+	float candidateY = std::clamp(spawnY, 80.0f, 1080.0f - height_ - 32.0f);
+
+	if (kMapChipSize > 0 && kMapWidth > 0 && kMapHeight > 0) {
+		bool found = false;
+		const float stepX = static_cast<float>(kMapChipSize) * 0.5f;
+		const float stepY = static_cast<float>(kMapChipSize) * 0.5f;
+
+		for (int radiusStep = 0; radiusStep <= 14 && !found; ++radiusStep) {
+			float tryX = std::clamp(candidateX + static_cast<float>(radiusStep) * stepX, 32.0f, 760.0f - width_);
+
+			for (int offsetIdx = 0; offsetIdx <= 28; ++offsetIdx) {
+				float dirSign = (offsetIdx % 2 == 0) ? 1.0f : -1.0f;
+				float mag = static_cast<float>((offsetIdx + 1) / 2) * stepY;
+				float tryY = std::clamp(candidateY + dirSign * mag, 80.0f, 1080.0f - height_ - 32.0f);
+
+				if (!IsBoxCollidingWithMap(tryX, tryY, width_, height_, map)) {
+					candidateX = tryX;
+					candidateY = tryY;
+					found = true;
+					break;
+				}
+			}
+		}
+
+		if (!found) {
+			map.ResolveOverlap(candidateX, candidateY, width_, height_);
+			candidateX = std::clamp(candidateX, 32.0f, 1920.0f - width_ - 32.0f);
+			candidateY = std::clamp(candidateY, 80.0f, 1080.0f - height_ - 32.0f);
+		}
+	}
+
+	x_ = candidateX;
+	y_ = candidateY;
 	velocityY_ = 0.0f;
 	isGround_ = false;
-
-	map.ResolveOverlap(x_, y_, width_, height_);
-	x_ = std::clamp(x_, 0.0f, 1920.0f - width_);
-	y_ = std::clamp(y_, 0.0f, 1080.0f - height_);
 }
 
 void Player::WarpToLeftArea(const Map& map, float targetX, float targetY) {
@@ -93,6 +169,22 @@ void Player::WarpToLeftArea(const Map& map, float targetX, float targetY) {
 	isGround_ = false;
 }
 
+void Player::ShiftBy(float offsetX, float offsetY, const Map& map) {
+	x_ = std::clamp(x_ + offsetX, 0.0f, 1920.0f - width_);
+	y_ = std::clamp(y_ + offsetY, 0.0f, 1080.0f - height_);
+	velocityY_ = 0.0f;
+	isGround_ = false;
+
+	map.ResolveOverlap(x_, y_, width_, height_);
+	if (IsBoxCollidingWithMap(x_, y_, width_, height_, map)) {
+		WarpToLeftSafePosition(map, 180.0f, y_);
+		return;
+	}
+
+	x_ = std::clamp(x_, 0.0f, 1920.0f - width_);
+	y_ = std::clamp(y_, 0.0f, 1080.0f - height_);
+}
+
 // 更新
 void Player::Update(
 	const char* keys,
@@ -109,6 +201,10 @@ void Player::Update(
 	// 無敵時間を減らす
 	if (invincibleTimer_ > 0) {
 		invincibleTimer_--;
+	}
+
+	if (IsBoxCollidingWithMap(x_, y_, width_, height_, map)) {
+		WarpToLeftSafePosition(map, x_, y_);
 	}
 
 	while (map.IsSolidWorld(x_ + width_ / 2.0f, y_ + height_ / 2.0f) && y_ > kMapChipSize * 2) {
@@ -132,6 +228,9 @@ void Player::Update(
 	// -----------------------------------------
 	// 1. プレイヤーの左右移動 & マップ（壁）との当たり判定
 	// -----------------------------------------
+// 移動前の座標を保存
+	float previousX = x_;
+
 	float moveX = 0.0f;
 	if (keys[DIK_A] || lStickX < -8000 || Novice::IsPressButton(0, kPadButton2)) {
 		moveX -= speed_;
@@ -189,7 +288,6 @@ void Player::Update(
 			map.IsSolidWorld(rightX, footY)) {
 			int mapY = static_cast<int>(std::floor(footY / kMapChipSize));
 			y_ = static_cast<float>(mapY * kMapChipSize) - height_;
-
 			velocityY_ = 0.0f;
 			isGround_ = true;
 		}
@@ -204,7 +302,6 @@ void Player::Update(
 			map.IsSolidWorld(rightX, headY)) {
 			int mapY = static_cast<int>(std::floor(headY / kMapChipSize));
 			y_ = static_cast<float>((mapY + 1) * kMapChipSize);
-
 			velocityY_ = 0.0f;
 		}
 	}
@@ -254,6 +351,120 @@ void Player::Update(
 
 	aimX_ = std::clamp(aimX_, 0.0f, 1920.0f);
 	aimY_ = std::clamp(aimY_, 0.0f, 1080.0f);
+
+	// ==========================================
+// プレイヤーアニメーションの更新
+// ==========================================
+
+// プレイヤーの中心座標
+	float playerCenterX = x_ + width_ / 2.0f;
+
+	// 照準の方向に体を向ける
+	if (aimX_ > playerCenterX) {
+		isFacingRight_ = true;
+	}
+	else if (aimX_ < playerCenterX) {
+		isFacingRight_ = false;
+	}
+
+	// 実際の移動量
+	float actualMoveX = x_ - previousX;
+
+	// 移動しているか
+	bool isMoving = std::abs(actualMoveX) > 0.01f;
+
+	// 後退しているか
+	bool isBackward =
+		(isFacingRight_ && actualMoveX < -0.01f) ||
+		(!isFacingRight_ && actualMoveX > 0.01f);
+
+	// 次のアニメーション
+	AnimationState nextState;
+
+	// 空中を最優先
+	if (!isGround_) {
+
+		nextState = AnimationState::Jump;
+
+	}
+	else if (isMoving && isBackward) {
+
+		nextState = AnimationState::Back;
+
+	}
+	else if (isMoving) {
+
+		nextState = AnimationState::Run;
+
+	}
+	else {
+
+		nextState = AnimationState::Idle;
+
+	}
+
+	// 状態が切り替わった場合
+	if (animationState_ != nextState) {
+
+		animationState_ = nextState;
+
+		animationFrame_ = 0;
+		animationTimer_ = 0;
+	}
+
+	// コマ数と再生速度
+	int frameCount = 1;
+	int interval = 1;
+
+	switch (animationState_) {
+
+	case AnimationState::Idle:
+
+		frameCount = kIdleFrames;
+		interval = idleInterval_;
+		break;
+
+	case AnimationState::Run:
+
+		frameCount = kRunFrames;
+		interval = runInterval_;
+		break;
+
+	case AnimationState::Back:
+
+		frameCount = kBackFrames;
+		interval = backInterval_;
+		break;
+
+	case AnimationState::Jump:
+
+		frameCount = kJumpFrames;
+		interval = 1;
+		break;
+	}
+
+	// アニメーションの再生
+	if (frameCount > 1) {
+
+		animationTimer_++;
+
+		if (animationTimer_ >= interval) {
+
+			animationTimer_ = 0;
+
+			animationFrame_++;
+
+			if (animationFrame_ >= frameCount) {
+				animationFrame_ = 0;
+			}
+		}
+
+	}
+	else {
+
+		animationFrame_ = 0;
+		animationTimer_ = 0;
+	}
 
 	// -----------------------------------------
 	// 4. 射撃
@@ -427,15 +638,72 @@ void Player::Update(
 
 // 描画
 void Player::Draw() {
-	if (invincibleTimer_ == 0 || invincibleTimer_ % 10 < 5) {
-		Novice::DrawBox(
-			static_cast<int>(x_),
-			static_cast<int>(y_),
-			static_cast<int>(width_),
-			static_cast<int>(height_),
-			0.0f,
-			RED,
-			kFillModeSolid
+
+	// プレイヤー本体の描画
+	int texture = idleTexture_;
+
+	// 画像の切り出し位置
+	int srcX = animationFrame_ * kSpriteSize;
+
+	// 左右反転
+	bool flipX = !isFacingRight_;
+
+	// アニメーション画像の切り替え
+	switch (animationState_) {
+
+	case AnimationState::Idle:
+		texture = idleTexture_;
+		break;
+
+	case AnimationState::Run:
+		texture = runTexture_;
+		break;
+
+	case AnimationState::Back:
+		texture = backTexture_;
+		flipX = !isFacingRight_;
+		break;
+
+	case AnimationState::Jump:
+		texture = jumpTexture_;
+		srcX = 0;
+		break;
+	}
+
+	// 描画座標
+	int drawX = static_cast<int>(
+		x_ + width_ / 2.0f - spriteWidth_ / 2.0f
+		);
+
+	int drawY = static_cast<int>(
+		y_ + height_ - spriteHeight_
+		);
+
+	// 画像の四隅
+	int left = drawX;
+	int right = drawX + static_cast<int>(spriteWidth_);
+
+	int top = drawY;
+	int bottom = drawY + static_cast<int>(spriteHeight_);
+
+	// 左右反転
+	if (flipX) {
+		std::swap(left, right);
+	}
+
+	// 無敵時間中は点滅
+	if (invincibleTimer_ == 0 ||
+		invincibleTimer_ % 10 < 5) {
+
+		Novice::DrawQuad(
+			left, top,
+			right, top,
+			left, bottom,
+			right, bottom,
+			srcX, 0,
+			kSpriteSize, kSpriteSize,
+			texture,
+			WHITE
 		);
 	}
 
@@ -495,7 +763,7 @@ void Player::Draw() {
 	int hpBarY = 50;
 	int hpBarWidth = 300;
 	int hpBarHeight = 30;
-	float hpRate = static_cast<float>(hp_) / maxHp_;
+	float hpRate = (maxHp_ > 0) ? (static_cast<float>(hp_) / static_cast<float>(maxHp_)) : 0.0f;
 
 	Novice::DrawBox(
 		hpBarX,
