@@ -118,9 +118,9 @@ private:
 	float x_ = 200.0f;
 	float y_ = 500.0f;
 
-	// プレイヤーのサイズ
-	float width_ = 64.0f;
-	float height_ = 64.0f;
+	// プレイヤーのサイズ（長方形気味に設定）
+	float width_ = 48.0f;
+	float height_ = 120.0f;
 
 	// 移動速度
 	float speed_ = 15.0f;

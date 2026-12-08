@@ -174,9 +174,6 @@ private:
 	float minX_ = 1120.0f;
 	float maxX_ = 1660.0f;
 
-	float keepOutMarginX_ = 220.0f;
-	float keepOutMarginY_ = 120.0f;
-
 	int maxHp_ = 1000;
 	int hp_ = 1000;
 	bool isAlive_ = true;
