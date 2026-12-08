@@ -1230,15 +1230,6 @@ void Boss::Draw() {
 			Novice::DrawBox(weakBarX - 2, weakBarY - 2, weakBarW + 4, weakBarH + 4, 0.0f, BLACK, kFillModeSolid);
 			Novice::DrawBox(weakBarX, weakBarY, curWeakW, weakBarH, 0.0f, 0xFFAA00FF, kFillModeSolid);
 		}
-
-		Novice::ScreenPrintf(
-			680,
-			74,
-			"WEAKNESSES REMAINING: %d / %d (HP %d%% STAGE)",
-			GetRemainingWeakCount(),
-			weakSpotCount_,
-			(barrierPhase_ == 1) ? 75 : (barrierPhase_ == 2) ? 50 : 25
-		);
 	}
 
 	int barMaxWidth = 800;

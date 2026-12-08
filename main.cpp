@@ -4,6 +4,8 @@
 #include "boss.h"
 #include "enemy.h"
 #include "screen.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -15,10 +17,74 @@ const int kEnemyCountByPhase[4] = { 0, 3, 5, 8 };
 
 enum class Scene {
 	Title,
+	Tutorial,
 	Play,
 	GameClear,
 	GameOver
 };
+
+namespace {
+	bool IsPlayerTouchingNextMapTile(const Player& player, const Map& map) {
+		if (kMapChipSize <= 0) {
+			return false;
+		}
+
+		const float fTile = static_cast<float>(kMapChipSize);
+		const float eps = 0.001f;
+		float left = player.GetX();
+		float right = player.GetX() + player.GetWidth() - eps;
+		float top = player.GetY();
+		float bottom = player.GetY() + player.GetHeight() - eps;
+
+		int leftCol = (std::max)(0, static_cast<int>(std::floor(left / fTile)));
+		int rightCol = (std::min)(kMapWidth - 1, static_cast<int>(std::floor(right / fTile)));
+		int topRow = (std::max)(0, static_cast<int>(std::floor(top / fTile)));
+		int bottomRow = (std::min)(kMapHeight - 1, static_cast<int>(std::floor(bottom / fTile)));
+
+		for (int r = topRow; r <= bottomRow; ++r) {
+			for (int c = leftCol; c <= rightCol; ++c) {
+				if (map.IsNextMapTile(c, r)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	bool IsPlayerShootingNextMapTile(const Player& player, const Map& map) {
+		if (kMapChipSize <= 0) {
+			return false;
+		}
+
+		const float fTile = static_cast<float>(kMapChipSize);
+		for (int i = 0; i < Player::kMaxBullets; ++i) {
+			const Bullet& bullet = player.bullets_[i];
+			if (!bullet.isActive) {
+				continue;
+			}
+
+			for (int j = 0; j < bullet.segmentCount; ++j) {
+				const BeamSegment& seg = bullet.segments[j];
+				float dx = seg.endX - seg.startX;
+				float dy = seg.endY - seg.startY;
+				float dist = std::sqrt(dx * dx + dy * dy);
+				int steps = (std::max)(1, static_cast<int>(std::ceil(dist / 4.0f)));
+
+				for (int s = 0; s <= steps; ++s) {
+					float t = static_cast<float>(s) / static_cast<float>(steps);
+					float px = seg.startX + dx * t;
+					float py = seg.startY + dy * t;
+					int col = static_cast<int>(std::floor(px / fTile));
+					int row = static_cast<int>(std::floor(py / fTile));
+					if (map.IsNextMapTile(col, row)) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+}
 
 // 雑魚敵の出現位置を探す。enemies[0]〜enemies[placedCount-1] とは重ならないようにする
 bool FindEnemyPosition(const Map& map, const Player& player, const Enemy enemies[], int placedCount, float& outX, float& outY) {
@@ -83,7 +149,8 @@ void RelocateEnemies(Enemy enemies[], const Map& map, const Player& player) {
 		float y = 0.0f;
 		if (FindEnemyPosition(map, player, enemies, i, x, y)) {
 			enemies[i].Relocate(x, y);
-		} else {
+		}
+		else {
 			enemies[i].Disable();
 		}
 	}
@@ -94,7 +161,8 @@ void UpdateEnemiesOnMapShift(Enemy enemies[], const Map& map, const Player& play
 	if (boss.HasBarrier() && boss.GetBarrierPhase() != spawnedPhase) {
 		spawnedPhase = boss.GetBarrierPhase();
 		SpawnEnemyWave(enemies, kEnemyCountByPhase[spawnedPhase], map, player);
-	} else {
+	}
+	else {
 		RelocateEnemies(enemies, map, player);
 	}
 }
@@ -110,6 +178,31 @@ void ResetGame(Map& map, Player& player, Boss& boss, Enemy enemies[], int enemyC
 	for (int i = 0; i < enemyCount; i++) {
 		enemies[i] = Enemy();
 	}
+}
+
+void LoadTutorialStage(Map& map, Player& player, Enemy enemies[], int enemyCount, int stage) {
+	player.Initialize();
+	map.SetTutorialMap(stage);
+	player.WarpToLeftSafePosition(map, 180.0f, 500.0f);
+
+	for (int i = 0; i < enemyCount; i++) {
+		enemies[i] = Enemy();
+	}
+}
+
+void StartTutorial(Map& map, Player& player, Enemy enemies[], int enemyCount, int& tutorialStage) {
+	map.Initialize();
+	tutorialStage = 1;
+	LoadTutorialStage(map, player, enemies, enemyCount, tutorialStage);
+}
+
+void StartMainPlay(Map& map, Player& player, Boss& boss, Enemy enemies[], int& spawnedEnemyPhase, int& previousShiftCount) {
+	ResetGame(map, player, boss, enemies, kMaxEnemies);
+	map.SetPhaseMap(boss.GetHpPhase());
+	player.WarpToLeftSafePosition(map, 180.0f, 500.0f);
+	boss.NotifyMapChanged(map);
+	spawnedEnemyPhase = 0;
+	previousShiftCount = map.GetShiftCount();
 }
 
 int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
@@ -131,6 +224,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 	Enemy enemies[kMaxEnemies];
 	int spawnedEnemyPhase = 0;
+	int tutorialStage = 1;
 	GameScreen screen;
 
 	ResetGame(map, player, boss, enemies, kMaxEnemies);
@@ -156,16 +250,55 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		case Scene::Title:
 			screen.Update(keys, preKeys);
 			screen.Draw();
+			Novice::ScreenPrintf(80, 120, "SPACE / ENTER : START (TUTORIAL -> MAIN)");
+
+			// ゲーム開始時はチュートリアル ステージ1 から開始
 			if (screen.IsDecided()) {
-				ResetGame(map, player, boss, enemies, kMaxEnemies);
-				map.SetPhaseMap(boss.GetHpPhase());
-				player.WarpToLeftSafePosition(map, 180.0f, 500.0f);
-				boss.NotifyMapChanged(map);
-				spawnedEnemyPhase = 0;
-				previousShiftCount = map.GetShiftCount();
-				scene = Scene::Play;
+				StartTutorial(map, player, enemies, kMaxEnemies, tutorialStage);
+				scene = Scene::Tutorial;
 			}
 			break;
+
+		case Scene::Tutorial: {
+			player.Update(keys, preKeys, map, enemies, kMaxEnemies);
+			map.Update();
+
+			// R キーでチュートリアルをスキップして本編へ移行
+			if (keys[DIK_R] != 0 && preKeys[DIK_R] == 0) {
+				StartMainPlay(map, player, boss, enemies, spawnedEnemyPhase, previousShiftCount);
+				scene = Scene::Play;
+				break;
+			}
+
+			// '3' タイルに触れるかビームを当てたら次のマップへ進む
+			bool advanceTriggered =
+				IsPlayerTouchingNextMapTile(player, map) ||
+				IsPlayerShootingNextMapTile(player, map);
+
+			map.Draw();
+			player.Draw();
+
+			if (tutorialStage == 1) {
+				Novice::ScreenPrintf(80, 40, "[TUTORIAL 1/2] Touch or Shoot '3' to Go to Stage 2");
+				Novice::ScreenPrintf(80, 70, "R : SKIP TO MAIN GAME");
+			}
+			else {
+				Novice::ScreenPrintf(80, 40, "[TUTORIAL 2/2] Touch or Shoot '3' to Start Main Game");
+				Novice::ScreenPrintf(80, 70, "R : SKIP TO MAIN GAME");
+			}
+
+			if (advanceTriggered) {
+				if (tutorialStage == 1) {
+					tutorialStage = 2;
+					LoadTutorialStage(map, player, enemies, kMaxEnemies, tutorialStage);
+				}
+				else {
+					StartMainPlay(map, player, boss, enemies, spawnedEnemyPhase, previousShiftCount);
+					scene = Scene::Play;
+				}
+			}
+			break;
+		}
 
 		case Scene::Play:
 			player.Update(keys, preKeys, map, enemies, kMaxEnemies);
@@ -174,7 +307,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			if (boss.ConsumeMapChangeRequest()) {
 				if (boss.HasBarrier()) {
 					map.SetWeaknessMap(boss.GetBarrierPhase());
-				} else {
+				}
+				else {
 					map.SetPhaseMap(boss.GetHpPhase());
 				}
 				player.WarpToLeftSafePosition(map, 180.0f, player.GetY());
@@ -207,7 +341,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			if (!boss.IsAlive()) {
 				screen.Start(GameScreen::Type::GameClear);
 				scene = Scene::GameClear;
-			} else if (player.IsDead()) {
+			}
+			else if (player.IsDead()) {
 				screen.Start(GameScreen::Type::GameOver);
 				scene = Scene::GameOver;
 			}
