@@ -26,7 +26,7 @@ public:
 	// 現在のHP行動フェーズ（0:100%〜75%超, 1:75%以下〜50%超, 2:50%以下〜25%超, 3:25%以下）
 	int GetHpPhase() const { return hpPhase_; }
 
-	// マップ変更時にボスを右側エリアの安全な位置へ配置（スタック防止）
+	// マップ変更時にボスを定位置へ戻す（壁に重なる場合は一番近い空き位置）
 	void NotifyMapChanged(const Map& map) {
 		PlaceOnRightSafePosition(map);
 	}
@@ -77,9 +77,10 @@ private:
 	// 残っている弱点の数
 	int GetRemainingWeakCount() const;
 	void PlaceOnRightSafePosition(const Map& map);
+
+	// 右側エリアのランダムな空き位置へワープする
+	void WarpToRandomPosition(const Player& player, const Map& map);
 	bool IsBoxCollidingWithMap(float boxX, float boxY, float boxW, float boxH, const Map& map) const;
-	bool ResolveMapCollisionX(float& boxX, float& boxY, float boxW, float boxH, float velX, const Map& map);
-	bool ResolveMapCollisionY(float& boxX, float& boxY, float boxW, float boxH, float velY, const Map& map);
 	void ResolveOverlapWithMap(float& boxX, float& boxY, float boxW, float boxH, const Map& map);
 	void CancelHomingBulletsByBeam(const Player& player, float beamHalfWidth);
 	void SanitizeState();
@@ -176,9 +177,6 @@ private:
 	float keepOutMarginX_ = 220.0f;
 	float keepOutMarginY_ = 120.0f;
 
-	float speedX_ = 0.0f;
-	float speedY_ = 4.0f;
-
 	int maxHp_ = 1000;
 	int hp_ = 1000;
 	bool isAlive_ = true;
@@ -268,6 +266,12 @@ private:
 	// マップ切り替え検知・描画用テクスチャ
 	int lastShiftCount_ = -1;
 	int whiteTexture_ = -1;
+
+	// ワープ演出
+	static const int kWarpEffectFrames = 20;
+	int warpEffectTimer_ = 0;
+	float warpFromX_ = 0.0f; // ワープ前の中心座標
+	float warpFromY_ = 0.0f;
 
 	// ボスの画像
 	int bossTexture_ = -1;

@@ -4,9 +4,10 @@
 
 class Enemy {
 public:
-	void Initialize(float x, float y);
+	// shootDelay: 最初の弾を撃つまでのフレーム数
+	void Initialize(float x, float y, int shootDelay = 60);
 
-	void Update(Player& player);
+	void Update(Player& player, const Map& map);
 
 	void Draw();
 
@@ -21,6 +22,12 @@ public:
 			bullets_[i].isActive = false;
 		}
 	}
+
+	// HPを保ったまま別の場所へ移す（マップ切り替え用）
+	void Relocate(float x, float y);
+
+	float GetX() const { return x_; }
+	float GetY() const { return y_; }
 
 	// 指定座標が敵の内部にあるか調べる
 	bool ContainsPoint(float x, float y) const {
@@ -42,9 +49,9 @@ private:
 	float width_ = 64.0f;
 	float height_ = 64.0f;
 
-	// HP
+	// HP（出現するまでは false）
 	int hp_ = 30;
-	bool isAlive_ = true;
+	bool isAlive_ = false;
 
 	// 被弾演出
 	int damageTimer_ = 0;
@@ -62,6 +69,18 @@ private:
 	static const int kMaxBullets = 5;
 
 	EnemyBullet bullets_[kMaxBullets]{};
+
+	// 空中の往復移動
+	float anchorX_ = 0.0f;    // 往復の中心
+	float anchorY_ = 0.0f;
+	float moveDirection_ = 1.0f;
+	float moveSpeed_ = 2.5f;  // 横移動の速さ
+	float moveRange_ = 128.0f; // 中心から左右に動く幅
+	float floatHeight_ = 24.0f; // 上下に揺れる幅
+	int floatTimer_ = 0;
+
+	void Move(const Map& map);
+	bool IsBlocked(float x, float y, const Map& map) const;
 
 	// 攻撃設定
 	float bulletSpeed_ = 6.0f;

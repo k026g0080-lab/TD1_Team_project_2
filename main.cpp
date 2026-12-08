@@ -9,7 +9,9 @@
 #include <ctime>
 
 const char kWindowTitle[] = "タイトル";
-const int kEnemyCount = 3;
+const int kMaxEnemies = 8;
+// 弱点フェーズごとの雑魚敵の数（0:なし, 1:HP75%, 2:HP50%, 3:HP25%）
+const int kEnemyCountByPhase[4] = { 0, 3, 5, 8 };
 
 enum class Scene {
 	Title,
@@ -18,45 +20,82 @@ enum class Scene {
 	GameOver
 };
 
-void SpawnEnemies(Enemy enemies[], int enemyCount, const Map& map, const Player& player) {
-	for (int i = 0; i < enemyCount; i++) {
-		float spawnX = 0.0f;
-		float spawnY = 0.0f;
-		bool foundPosition = false;
+// 雑魚敵の出現位置を探す。enemies[0]〜enemies[placedCount-1] とは重ならないようにする
+bool FindEnemyPosition(const Map& map, const Player& player, const Enemy enemies[], int placedCount, float& outX, float& outY) {
+	for (int attempt = 0; attempt < 300; attempt++) {
+		int mapX = 2 + rand() % 20;
+		int mapY = 3 + rand() % 11;
+		float x = static_cast<float>(mapX * kMapChipSize);
+		float y = static_cast<float>(mapY * kMapChipSize);
 
-		for (int attempt = 0; attempt < 100; attempt++) {
-			int mapX = 2 + rand() % 21;
-			int mapY = 3 + rand() % 11;
-			float x = static_cast<float>(mapX * kMapChipSize);
-			float y = static_cast<float>(mapY * kMapChipSize);
-
-			if (map.IsSolidWorld(x + 32.0f, y + 32.0f)) {
-				continue;
-			}
-
-			float dx = x - player.GetX();
-			float dy = y - player.GetY();
-			if (dx * dx + dy * dy < 250.0f * 250.0f) {
-				continue;
-			}
-
-			if (x > 1400.0f) {
-				continue;
-			}
-
-			spawnX = x;
-			spawnY = y;
-			foundPosition = true;
-			break;
+		if (map.IsSolidWorld(x + 32.0f, y + 32.0f)) {
+			continue;
 		}
 
-		if (foundPosition) {
-			enemies[i].Initialize(spawnX, spawnY);
+		float dx = x - player.GetX();
+		float dy = y - player.GetY();
+		if (dx * dx + dy * dy < 350.0f * 350.0f) {
+			continue;
 		}
-		else {
-			// 置ける場所が見つからなかったら出さない（(0,0)の壁の中に生きた敵が残るのを防ぐ）
+
+		bool tooClose = false;
+		for (int i = 0; i < placedCount; i++) {
+			float ex = x - enemies[i].GetX();
+			float ey = y - enemies[i].GetY();
+			if (enemies[i].IsAlive() && ex * ex + ey * ey < 128.0f * 128.0f) {
+				tooClose = true;
+				break;
+			}
+		}
+		if (tooClose) {
+			continue;
+		}
+
+		outX = x;
+		outY = y;
+		return true;
+	}
+	return false;
+}
+
+// 残っている雑魚敵を消して、新しく count 体出す
+void SpawnEnemyWave(Enemy enemies[], int count, const Map& map, const Player& player) {
+	for (int i = 0; i < kMaxEnemies; i++) {
+		enemies[i] = Enemy();
+
+		float x = 0.0f;
+		float y = 0.0f;
+		if (i < count && FindEnemyPosition(map, player, enemies, i, x, y)) {
+			// 一斉に撃たないように、最初の発射タイミングをずらす
+			enemies[i].Initialize(x, y, 60 + i * 11);
+		}
+	}
+}
+
+// 生き残っている雑魚敵を、新しいマップの空き位置へ移す
+void RelocateEnemies(Enemy enemies[], const Map& map, const Player& player) {
+	for (int i = 0; i < kMaxEnemies; i++) {
+		if (!enemies[i].IsAlive()) {
+			continue;
+		}
+
+		float x = 0.0f;
+		float y = 0.0f;
+		if (FindEnemyPosition(map, player, enemies, i, x, y)) {
+			enemies[i].Relocate(x, y);
+		} else {
 			enemies[i].Disable();
 		}
+	}
+}
+
+// マップ切り替え時の雑魚敵の処理。新しい弱点フェーズなら出し直し、それ以外は移動だけ
+void UpdateEnemiesOnMapShift(Enemy enemies[], const Map& map, const Player& player, const Boss& boss, int& spawnedPhase) {
+	if (boss.HasBarrier() && boss.GetBarrierPhase() != spawnedPhase) {
+		spawnedPhase = boss.GetBarrierPhase();
+		SpawnEnemyWave(enemies, kEnemyCountByPhase[spawnedPhase], map, player);
+	} else {
+		RelocateEnemies(enemies, map, player);
 	}
 }
 
@@ -67,10 +106,10 @@ void ResetGame(Map& map, Player& player, Boss& boss, Enemy enemies[], int enemyC
 
 	map.SetPhaseMap(boss.GetHpPhase());
 
+	// 開始時は雑魚敵なし
 	for (int i = 0; i < enemyCount; i++) {
 		enemies[i] = Enemy();
 	}
-	SpawnEnemies(enemies, enemyCount, map, player);
 }
 
 int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
@@ -90,10 +129,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	player.WarpToLeftSafePosition(map, 180.0f, 500.0f);
 	boss.NotifyMapChanged(map);
 
-	Enemy enemies[kEnemyCount];
+	Enemy enemies[kMaxEnemies];
+	int spawnedEnemyPhase = 0;
 	GameScreen screen;
 
-	ResetGame(map, player, boss, enemies, kEnemyCount);
+	ResetGame(map, player, boss, enemies, kMaxEnemies);
 	int previousShiftCount = map.GetShiftCount();
 
 	// 後から画像を用意したら、下の空文字列を画像ファイルのパスに変更してください。
@@ -117,33 +157,32 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			screen.Update(keys, preKeys);
 			screen.Draw();
 			if (screen.IsDecided()) {
-				ResetGame(map, player, boss, enemies, kEnemyCount);
+				ResetGame(map, player, boss, enemies, kMaxEnemies);
 				map.SetPhaseMap(boss.GetHpPhase());
 				player.WarpToLeftSafePosition(map, 180.0f, 500.0f);
 				boss.NotifyMapChanged(map);
-				SpawnEnemies(enemies, kEnemyCount, map, player);
+				spawnedEnemyPhase = 0;
 				previousShiftCount = map.GetShiftCount();
 				scene = Scene::Play;
 			}
 			break;
 
 		case Scene::Play:
-			player.Update(keys, preKeys, map, enemies, kEnemyCount);
+			player.Update(keys, preKeys, map, enemies, kMaxEnemies);
 			boss.Update(player, map);
 
 			if (boss.ConsumeMapChangeRequest()) {
 				if (boss.HasBarrier()) {
 					map.SetWeaknessMap(boss.GetBarrierPhase());
-				}
-				else {
+				} else {
 					map.SetPhaseMap(boss.GetHpPhase());
 				}
 				player.WarpToLeftSafePosition(map, 180.0f, player.GetY());
 				boss.NotifyMapChanged(map);
 			}
 
-			for (int i = 0; i < kEnemyCount; i++) {
-				enemies[i].Update(player);
+			for (int i = 0; i < kMaxEnemies; i++) {
+				enemies[i].Update(player, map);
 			}
 
 			map.Update();
@@ -155,12 +194,12 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				boss.NotifyMapChanged(map);
 
 				player.WarpToLeftArea(map);
-				SpawnEnemies(enemies, kEnemyCount, map, player);
+				UpdateEnemiesOnMapShift(enemies, map, player, boss, spawnedEnemyPhase);
 			}
 
 			map.Draw();
 			player.Draw();
-			for (int i = 0; i < kEnemyCount; i++) {
+			for (int i = 0; i < kMaxEnemies; i++) {
 				enemies[i].Draw();
 			}
 			boss.Draw();
@@ -168,8 +207,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			if (!boss.IsAlive()) {
 				screen.Start(GameScreen::Type::GameClear);
 				scene = Scene::GameClear;
-			}
-			else if (player.IsDead()) {
+			} else if (player.IsDead()) {
 				screen.Start(GameScreen::Type::GameOver);
 				scene = Scene::GameOver;
 			}

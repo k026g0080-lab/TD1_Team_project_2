@@ -63,8 +63,7 @@ namespace {
 			if (x1 < minX || x1 > maxX) {
 				return false;
 			}
-		}
-		else {
+		} else {
 			float invDx = 1.0f / dx;
 			float t1 = (minX - x1) * invDx;
 			float t2 = (maxX - x1) * invDx;
@@ -82,8 +81,7 @@ namespace {
 			if (y1 < minY || y1 > maxY) {
 				return false;
 			}
-		}
-		else {
+		} else {
 			float invDy = 1.0f / dy;
 			float t1 = (minY - y1) * invDy;
 			float t2 = (maxY - y1) * invDy;
@@ -147,6 +145,9 @@ namespace {
 	// ============================================================
 	constexpr float kPi = 3.14159265f;
 
+	// ワープで最低限離れる距離
+	constexpr float kWarpMinDistance = 200.0f;
+
 	// 弾の連射
 	constexpr int kBulletRepeatGap = 6;        // 2連射のときの間隔（フレーム）
 	constexpr int kBulletLifeFrames = 240;     // 弾の寿命
@@ -187,9 +188,6 @@ void Boss::Initialize() {
 
 	minX_ = 1120.0f;
 	maxX_ = 1660.0f;
-
-	speedX_ = 0.0f;
-	speedY_ = 4.0f;
 
 	maxHp_ = (maxHp_ > 0) ? maxHp_ : 1000;
 	hp_ = maxHp_;
@@ -248,6 +246,7 @@ void Boss::Initialize() {
 	repeatPending_ = 0;
 	repeatTimer_ = 0;
 	lastShiftCount_ = -1;
+	warpEffectTimer_ = 0;
 	ClearHazards();
 
 	if (whiteTexture_ < 0) {
@@ -281,14 +280,11 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 
 	if (hpRatio <= 0.25f) {
 		nextPhase = 3; // HP 25%以下
-	}
-	else if (hpRatio <= 0.50f) {
+	} else if (hpRatio <= 0.50f) {
 		nextPhase = 2; // HP 50%以下（25%超）
-	}
-	else if (hpRatio <= 0.75f) {
+	} else if (hpRatio <= 0.75f) {
 		nextPhase = 1; // HP 75%以下（50%超）
-	}
-	else {
+	} else {
 		nextPhase = 0; // HP 100% 〜 75%超
 	}
 
@@ -297,8 +293,6 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 
 		switch (hpPhase_) {
 		case 0:
-			speedX_ = 0.0f;
-			speedY_ = (speedY_ < 0.0f) ? -4.0f : 4.0f;
 			bulletSpeed_ = 8.0f;
 			homingStrength_ = 0.08f;
 			shootInterval_ = 15;
@@ -311,8 +305,6 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 			break;
 
 		case 1:
-			speedX_ = 0.0f;
-			speedY_ = (speedY_ < 0.0f) ? -5.5f : 5.5f;
 			bulletSpeed_ = 9.0f;
 			homingStrength_ = 0.10f;
 			shootInterval_ = 16;
@@ -325,8 +317,6 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 			break;
 
 		case 2:
-			speedX_ = (speedX_ < 0.0f) ? -3.0f : 3.0f;
-			speedY_ = (speedY_ < 0.0f) ? -6.5f : 6.5f;
 			bulletSpeed_ = 11.5f;
 			homingStrength_ = 0.12f;
 			shootInterval_ = 24;
@@ -339,8 +329,6 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 			break;
 
 		case 3:
-			speedX_ = (speedX_ < 0.0f) ? -4.5f : 4.5f;
-			speedY_ = (speedY_ < 0.0f) ? -8.0f : 8.0f;
 			bulletSpeed_ = 13.0f;
 			homingStrength_ = 0.12f;
 			shootInterval_ = 24;
@@ -356,8 +344,7 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 		if (!hasBarrier_) {
 			if (stunTimer_ > 0 || state_ == State::Stun) {
 				pendingMapChangeAfterStun_ = true;
-			}
-			else {
+			} else {
 				mapChangeRequested_ = true;
 				if (map != nullptr) {
 					PlaceOnRightSafePosition(*map);
@@ -427,59 +414,93 @@ bool Boss::IsBoxCollidingWithMap(float boxX, float boxY, float boxW, float boxH,
 }
 
 void Boss::PlaceOnRightSafePosition(const Map& map) {
-	float minBoundX = (std::max)(1120.0f, minX_);
-	float maxBoundX = (std::max)(minBoundX + width_, maxX_);
+	float candidateX = rightSpawnX_;
+	float candidateY = rightSpawnY_;
 
-	float candidateX = (std::max)(minBoundX, (std::min)(rightSpawnX_, maxBoundX - width_));
-	float candidateY = (std::max)(100.0f, (std::min)(rightSpawnY_, 900.0f - height_));
-
-	if (IsValidMapConfig()) {
-		bool found = false;
-		const float stepX = static_cast<float>(kMapChipSize) * 0.5f;
-		const float stepY = static_cast<float>(kMapChipSize) * 0.5f;
-
-		for (int radiusStep = 0; radiusStep <= 16 && !found; ++radiusStep) {
-			float xDirSign = (radiusStep % 2 == 0) ? -1.0f : 1.0f;
-			float xMag = static_cast<float>((radiusStep + 1) / 2) * stepX;
-			float tryX = (std::max)(minBoundX, (std::min)(candidateX + xDirSign * xMag, maxBoundX - width_));
-
-			for (int offsetIdx = 0; offsetIdx <= 28; ++offsetIdx) {
-				float yDirSign = (offsetIdx % 2 == 0) ? 1.0f : -1.0f;
-				float yMag = static_cast<float>((offsetIdx + 1) / 2) * stepY;
-				float tryY = (std::max)(100.0f, (std::min)(candidateY + yDirSign * yMag, 900.0f - height_));
-
+	// 定位置が壁に重なるマップでは、定位置に一番近い空き位置を使う
+	if (IsValidMapConfig() && IsBoxCollidingWithMap(candidateX, candidateY, width_, height_, map)) {
+		float bestDistSq = -1.0f;
+		for (float tryX = maxX_ - width_; tryX >= minX_; tryX -= 8.0f) {
+			for (float tryY = 100.0f; tryY <= 900.0f - height_; tryY += 8.0f) {
+				float dx = tryX - rightSpawnX_;
+				float dy = tryY - rightSpawnY_;
+				float distSq = dx * dx + dy * dy;
+				if (bestDistSq >= 0.0f && distSq >= bestDistSq) {
+					continue;
+				}
 				if (!IsBoxCollidingWithMap(tryX, tryY, width_, height_, map)) {
 					candidateX = tryX;
 					candidateY = tryY;
-					found = true;
-					break;
+					bestDistSq = distSq;
 				}
 			}
 		}
-
-		if (!found) {
+		if (bestDistSq < 0.0f) {
 			ResolveOverlapWithMap(candidateX, candidateY, width_, height_, map);
 		}
 	}
 
 	x_ = candidateX;
 	y_ = candidateY;
+	warpEffectTimer_ = 0;
 
 	if (stunTimer_ > 0 || state_ == State::Stun) {
 		state_ = State::Stun;
 		stateTimer_ = stunTimer_;
-	}
-	else {
+	} else {
 		state_ = State::Normal;
 		stateTimer_ = normalDuration_;
 	}
 	shootTimer_ = 0;
+}
 
-	if (std::abs(speedY_) < 1.0f) {
-		speedY_ = 4.0f;
+void Boss::WarpToRandomPosition(const Player& player, const Map& map) {
+	if (!IsValidMapConfig()) {
+		return;
 	}
-	if (hpPhase_ >= 2 && std::abs(speedX_) < 1.0f) {
-		speedX_ = (hpPhase_ == 3) ? -4.5f : -3.0f;
+
+	// 毎回同じような場所にならないように、今の位置から離れた場所を優先する
+	const float minDistances[2] = { kWarpMinDistance, 1.0f };
+
+	for (float minDistance : minDistances) {
+		float chosenX = x_;
+		float chosenY = y_;
+		int found = 0;
+
+		for (float tryX = minX_; tryX <= maxX_ - width_; tryX += 16.0f) {
+			for (float tryY = 100.0f; tryY <= 900.0f - height_; tryY += 16.0f) {
+				float dx = tryX - x_;
+				float dy = tryY - y_;
+				if (dx * dx + dy * dy < minDistance * minDistance) {
+					continue;
+				}
+				if (IsBoxCollidingWithMap(tryX, tryY, width_, height_, map)) {
+					continue;
+				}
+				// プレイヤーの近く（接近制限エリア）には出ない
+				if (CheckBoxToBox(player.GetX(), player.GetY(), player.GetWidth(), player.GetHeight(),
+					tryX - keepOutMarginX_, tryY - keepOutMarginY_,
+					width_ + keepOutMarginX_ * 2.0f, height_ + keepOutMarginY_ * 2.0f)) {
+					continue;
+				}
+
+				// 候補の中から均等な確率で1つ選ぶ
+				found++;
+				if (std::rand() % found == 0) {
+					chosenX = tryX;
+					chosenY = tryY;
+				}
+			}
+		}
+
+		if (found > 0) {
+			warpFromX_ = x_ + width_ / 2.0f;
+			warpFromY_ = y_ + height_ / 2.0f;
+			warpEffectTimer_ = kWarpEffectFrames;
+			x_ = chosenX;
+			y_ = chosenY;
+			return;
+		}
 	}
 }
 
@@ -492,11 +513,9 @@ void Boss::StartWeakPhase(int phase, Player& player, Map& map) {
 
 	if (phase == 1) {
 		weakMaxHpPerSpot_ = 35;
-	}
-	else if (phase == 2) {
+	} else if (phase == 2) {
 		weakMaxHpPerSpot_ = 45;
-	}
-	else {
+	} else {
 		weakMaxHpPerSpot_ = 55;
 	}
 
@@ -610,9 +629,6 @@ void Boss::SanitizeState() {
 	if (!IsValidFloat(width_) || width_ <= 0.0f) width_ = 160.0f;
 	if (!IsValidFloat(height_) || height_ <= 0.0f) height_ = 160.0f;
 
-	if (!IsValidFloat(speedX_)) speedX_ = 0.0f;
-	if (!IsValidFloat(speedY_)) speedY_ = 4.0f;
-
 	if (maxHp_ <= 0) maxHp_ = 1;
 	hp_ = (std::max)(0, (std::min)(hp_, maxHp_));
 
@@ -638,118 +654,6 @@ void Boss::SanitizeState() {
 		if (weakSpots_[i].hitFlashTimer < 0) weakSpots_[i].hitFlashTimer = 0;
 		if (weakSpots_[i].hitCooldown < 0) weakSpots_[i].hitCooldown = 0;
 	}
-}
-
-bool Boss::ResolveMapCollisionX(float& boxX, float& boxY, float boxW, float boxH, float velX, const Map& map) {
-	if (!IsValidMapConfig()) {
-		return false;
-	}
-	if (!IsValidFloat(boxX) || !IsValidFloat(boxY) || !IsValidFloat(boxW) || !IsValidFloat(boxH) || !IsValidFloat(velX)) {
-		return false;
-	}
-	if (boxW <= 0.0f || boxH <= 0.0f || velX == 0.0f) {
-		return false;
-	}
-
-	bool hit = false;
-	const float fTile = static_cast<float>(kMapChipSize);
-	const float eps = 0.001f;
-
-	int leftCol = static_cast<int>(std::floor(boxX / fTile));
-	int rightCol = static_cast<int>(std::floor((boxX + boxW - eps) / fTile));
-	int topRow = static_cast<int>(std::floor(boxY / fTile));
-	int bottomRow = static_cast<int>(std::floor((boxY + boxH - eps) / fTile));
-
-	leftCol = (std::max)(0, leftCol);
-	rightCol = (std::min)(kMapWidth - 1, rightCol);
-	topRow = (std::max)(0, topRow);
-	bottomRow = (std::min)(kMapHeight - 1, bottomRow);
-
-	if (leftCol > rightCol || topRow > bottomRow) {
-		return false;
-	}
-
-	for (int r = topRow; r <= bottomRow; ++r) {
-		for (int c = leftCol; c <= rightCol; ++c) {
-			if (map.IsSolid(c, r)) {
-				float tileLeft = static_cast<float>(c) * fTile;
-				float tileRight = static_cast<float>(c + 1) * fTile;
-
-				if (velX > 0.0f) {
-					float candidateX = tileLeft - boxW;
-					if (candidateX < boxX) {
-						boxX = candidateX;
-					}
-					hit = true;
-				}
-				else if (velX < 0.0f) {
-					float candidateX = tileRight;
-					if (candidateX > boxX) {
-						boxX = candidateX;
-					}
-					hit = true;
-				}
-			}
-		}
-	}
-
-	return hit;
-}
-
-bool Boss::ResolveMapCollisionY(float& boxX, float& boxY, float boxW, float boxH, float velY, const Map& map) {
-	if (!IsValidMapConfig()) {
-		return false;
-	}
-	if (!IsValidFloat(boxX) || !IsValidFloat(boxY) || !IsValidFloat(boxW) || !IsValidFloat(boxH) || !IsValidFloat(velY)) {
-		return false;
-	}
-	if (boxW <= 0.0f || boxH <= 0.0f || velY == 0.0f) {
-		return false;
-	}
-
-	bool hit = false;
-	const float fTile = static_cast<float>(kMapChipSize);
-	const float eps = 0.001f;
-
-	int leftCol = static_cast<int>(std::floor(boxX / fTile));
-	int rightCol = static_cast<int>(std::floor((boxX + boxW - eps) / fTile));
-	int topRow = static_cast<int>(std::floor(boxY / fTile));
-	int bottomRow = static_cast<int>(std::floor((boxY + boxH - eps) / fTile));
-
-	leftCol = (std::max)(0, leftCol);
-	rightCol = (std::min)(kMapWidth - 1, rightCol);
-	topRow = (std::max)(0, topRow);
-	bottomRow = (std::min)(kMapHeight - 1, bottomRow);
-
-	if (leftCol > rightCol || topRow > bottomRow) {
-		return false;
-	}
-
-	for (int r = topRow; r <= bottomRow; ++r) {
-		for (int c = leftCol; c <= rightCol; ++c) {
-			if (map.IsSolid(c, r)) {
-				float tileTop = static_cast<float>(r) * fTile;
-				float tileBottom = static_cast<float>(r + 1) * fTile;
-
-				if (velY > 0.0f) {
-					float candidateY = tileTop - boxH;
-					if (candidateY < boxY) {
-						boxY = candidateY;
-					}
-					hit = true;
-				}
-				else if (velY < 0.0f) {
-					float candidateY = tileBottom;
-					if (candidateY > boxY) {
-						boxY = candidateY;
-					}
-					hit = true;
-				}
-			}
-		}
-	}
-
-	return hit;
 }
 
 void Boss::ResolveOverlapWithMap(float& boxX, float& boxY, float boxW, float boxH, const Map& map) {
@@ -885,35 +789,7 @@ void Boss::Update(Player& player, Map& map) {
 
 	switch (state_) {
 	case State::Normal:
-		if (speedX_ != 0.0f) {
-			x_ += speedX_;
-			if (hasValidMap && ResolveMapCollisionX(x_, y_, width_, height_, speedX_, map)) {
-				speedX_ *= -1.0f;
-			}
-			if (x_ < minX_) {
-				x_ = minX_;
-				speedX_ = std::abs(speedX_);
-			}
-			else if (x_ + width_ > maxX_) {
-				x_ = maxX_ - width_;
-				speedX_ = -std::abs(speedX_);
-			}
-		}
-
-		y_ += speedY_;
-		if (hasValidMap && ResolveMapCollisionY(x_, y_, width_, height_, speedY_, map)) {
-			speedY_ *= -1.0f;
-		}
-
-		if (y_ < 100.0f) {
-			y_ = 100.0f;
-			speedY_ = std::abs(speedY_);
-		}
-		else if (y_ + height_ > 900.0f) {
-			y_ = 900.0f - height_;
-			speedY_ = -std::abs(speedY_);
-		}
-
+		// その場で静止して、時間が来たら攻撃する
 		if (stateTimer_ <= 0) {
 			BeginNextAttack(player);
 		}
@@ -951,6 +827,10 @@ void Boss::Update(Player& player, Map& map) {
 
 	case State::Cooldown:
 		if (stateTimer_ <= 0) {
+			// 攻撃が終わるたびにワープする
+			if (hasValidMap) {
+				WarpToRandomPosition(player, map);
+			}
 			state_ = State::Normal;
 			stateTimer_ = normalDuration_;
 		}
@@ -1096,6 +976,7 @@ void Boss::Update(Player& player, Map& map) {
 
 	// 3. 各種タイマー減少
 	if (damageTimer_ > 0) damageTimer_--;
+	if (warpEffectTimer_ > 0) warpEffectTimer_--;
 	for (int i = 0; i < weakSpotCount_; i++) {
 		if (weakSpots_[i].hitFlashTimer > 0) weakSpots_[i].hitFlashTimer--;
 		if (weakSpots_[i].hitCooldown > 0) weakSpots_[i].hitCooldown--;
@@ -1109,8 +990,7 @@ void Boss::Update(Player& player, Map& map) {
 		if (hasValidMap) {
 			SyncWeaknessesFromMap(map);
 		}
-	}
-	else {
+	} else {
 		barrierTimer_ = 0;
 	}
 
@@ -1189,8 +1069,7 @@ void Boss::Update(Player& player, Map& map) {
 					j = segCount;
 					break;
 				}
-			}
-			else {
+			} else {
 				// ボス本体との当たり判定
 				bool isHit = CheckSegmentToBox(
 					seg.startX,
@@ -1317,6 +1196,19 @@ void Boss::Draw() {
 		bossTexture_,
 		color
 	);
+
+	// ワープ演出：移動元では輪が縮み、移動先では輪が広がる
+	if (warpEffectTimer_ > 0) {
+		float rate = static_cast<float>(warpEffectTimer_) / static_cast<float>(kWarpEffectFrames);
+		int fromR = static_cast<int>(width_ * 0.7f * rate);
+		int toR = static_cast<int>(width_ * (0.5f + 0.6f * (1.0f - rate)));
+		unsigned int ringColor = 0xCC66FF00u | static_cast<unsigned int>(255.0f * rate);
+
+		Novice::DrawEllipse(static_cast<int>(warpFromX_), static_cast<int>(warpFromY_),
+			fromR, fromR, 0.0f, ringColor, kFillModeSolid);
+		Novice::DrawEllipse(static_cast<int>(x_ + width_ / 2.0f), static_cast<int>(y_ + height_ / 2.0f),
+			toR, toR, 0.0f, ringColor, kFillModeWireFrame);
+	}
 
 	Novice::DrawBox(
 		static_cast<int>(x_ - keepOutMarginX_),
@@ -1533,8 +1425,7 @@ void Boss::UpdateBulletAttack(Player& player) {
 		// HP50%以降は同じ弾幕をもう1回すぐ撃つ（2連射）
 		repeatPending_ = (hpPhase_ >= 2) ? 1 : 0;
 		repeatTimer_ = kBulletRepeatGap;
-	}
-	else if (repeatPending_ > 0) {
+	} else if (repeatPending_ > 0) {
 		repeatTimer_--;
 		if (repeatTimer_ <= 0) {
 			FireBulletVolley(player);
@@ -1759,8 +1650,7 @@ void Boss::UpdateBombs(Player& player, const Map& map) {
 		float edgeX = nextX + ((bomb.velocityX > 0.0f) ? bomb.radius : -bomb.radius);
 		if (!inWall && map.IsSolidWorld(edgeX, bomb.y)) {
 			bomb.velocityX = -bomb.velocityX;
-		}
-		else {
+		} else {
 			bomb.x = nextX;
 		}
 
@@ -1768,8 +1658,7 @@ void Boss::UpdateBombs(Player& player, const Map& map) {
 		float edgeY = nextY + ((bomb.velocityY > 0.0f) ? bomb.radius : -bomb.radius);
 		if (!inWall && map.IsSolidWorld(bomb.x, edgeY)) {
 			bomb.velocityY = -bomb.velocityY;
-		}
-		else {
+		} else {
 			bomb.y = nextY;
 		}
 
@@ -1882,8 +1771,7 @@ void Boss::DrawBeamEffects() const {
 			float angle = kPi + startOffset;
 			DrawThickSegment(x_, centerY, x_ + std::cos(angle) * kBeamLength, centerY + std::sin(angle) * kBeamLength,
 				beamHeight_, whiteTexture_, 0xFF000044);
-		}
-		else {
+		} else {
 			int warnY = static_cast<int>(centerY - beamHeight_ / 2.0f);
 			Novice::DrawBox(0, warnY, static_cast<int>(x_), static_cast<int>(beamHeight_), 0.0f, 0xFF000044, kFillModeSolid);
 		}
@@ -1949,8 +1837,7 @@ void Boss::DrawBombs() const {
 		bool blink = false;
 		if (bomb.timer < 120) {
 			blink = (bomb.timer / 4) % 2 == 0;
-		}
-		else if (bomb.timer < 240) {
+		} else if (bomb.timer < 240) {
 			blink = (bomb.timer / 10) % 2 == 0;
 		}
 
