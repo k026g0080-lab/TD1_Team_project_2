@@ -254,6 +254,33 @@ void Map::Initialize() {
 			"./NoviceResources/Resources/MapFloor.png"
 		);
 	}
+
+	// 通常フェーズの壁画像
+	if (phaseWallTextures_[0] < 0) {
+		phaseWallTextures_[0] = Novice::LoadTexture(
+			"./NoviceResources/Resources/MapPhase0.png");
+
+		phaseWallTextures_[1] = Novice::LoadTexture(
+			"./NoviceResources/Resources/MapPhase1.png");
+
+		phaseWallTextures_[2] = Novice::LoadTexture(
+			"./NoviceResources/Resources/MapPhase2.png");
+
+		phaseWallTextures_[3] = Novice::LoadTexture(
+			"./NoviceResources/Resources/MapPhase3.png");
+	}
+
+	// 弱点出現フェーズの壁画像
+	if (weakWallTextures_[0] < 0) {
+		weakWallTextures_[0] = Novice::LoadTexture(
+			"./NoviceResources/Resources/MapWeak1.png");
+
+		weakWallTextures_[1] = Novice::LoadTexture(
+			"./NoviceResources/Resources/MapWeak2.png");
+
+		weakWallTextures_[2] = Novice::LoadTexture(
+			"./NoviceResources/Resources/MapWeak3.png");
+	}
 }
 
 void Map::SetTutorialMap(int tutorialStage) {
@@ -300,6 +327,33 @@ void Map::Draw() const {
 		WHITE
 	);
 
+	// ==========================================
+	// フェーズごとの壁画像
+	// ==========================================
+	if (!isTutorialMap_) {
+
+		int wallTexture = -1;
+
+		if (isWeaknessMap_) {
+			// 弱点出現フェーズ（1～3）
+			wallTexture = weakWallTextures_[currentPhase_ - 1];
+		}
+		else {
+			// 通常フェーズ（0～3）
+			wallTexture = phaseWallTextures_[currentPhase_];
+		}
+
+		if (wallTexture >= 0) {
+			Novice::DrawSprite(
+				0, 0,
+				wallTexture,
+				1.0f, 1.0f,
+				0.0f,
+				WHITE
+			);
+		}
+	}
+
 	// 床の背景（手前）
 	Novice::DrawSprite(
 		0, 0,
@@ -332,6 +386,11 @@ void Map::Draw() const {
 			int y = r * kMapChipSize;
 
 			if (tiles_[r][c] == 1) {
+
+				// 本編では壁画像を使用するため仮表示をしない
+				if (!isTutorialMap_) {
+					continue;
+				}
 
 				// 外周の壁・天井・床は描画しない
 				if (r < 2 || r >= kMapHeight - 2 ||

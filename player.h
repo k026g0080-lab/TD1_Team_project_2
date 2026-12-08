@@ -46,6 +46,8 @@ public:
 	// 描画
 	void Draw();
 
+	void DrawMousePointer();
+
 	// マップ切り替え時に指定量だけ移動
 	void ShiftBy(float offsetX, float offsetY, const Map& map);
 
@@ -164,13 +166,67 @@ private:
 	int runTexture_ = -1;
 	int backTexture_ = -1;
 	int jumpTexture_ = -1;
+	int wallTexture_ = -1;
+	int mousePointerTexture_ = -1;
+
+	// 腕の画像
+	int armTexture_ = -1;
+
+	// 発砲時の腕の画像
+	int armShotTexture_ = -1;
+
+	// 発砲演出のタイマー
+	int armShotTimer_ = 0;
+	int armShotDuration_ = 4;
+
+	// 弾道画像のサイズ
+	static const int kBeamTextureWidth = 3840;
+	static const int kBeamTextureHeight = 28;
+
+	// 腕の画像サイズ
+	static const int kArmWidth = 160;
+	static const int kArmHeight = 60;
+
+	// 腕画像内の肩の位置
+	float armPivotX_ = 8.0f;
+	float armPivotY_ = 48.0f;
+
+	// 腕画像内の銃口の位置
+	float armMuzzleX_ = 119.0f;
+	float armMuzzleY_ = 26.0f;
+
+	// 本体画像内の肩の位置
+	float bodyShoulderX_ = 134.0f;
+	float bodyShoulderY_ = 92.0f;
+
+	// 壁張り付き時の肩の位置
+	float wallShoulderX_ = 155.0f;
+	float wallShoulderY_ = 112.0f;
+
+	// ジャンプ時の肩の位置
+	float jumpShoulderX_ = 128.0f;
+	float jumpShoulderY_ = 88.0f;
+
+	// 腕の座標計算
+	void CalculateArm(
+		float& shoulderX,
+		float& shoulderY,
+		float& angle,
+		float& muzzleX,
+		float& muzzleY,
+		float& flipY
+	) const;
+
+	// 腕の描画
+	void DrawArm();
 
 	// アニメーションの状態
 	enum class AnimationState {
 		Idle,
 		Run,
 		Back,
-		Jump
+		Jump,
+		Wall // 壁張り付き
 	};
 
 	AnimationState animationState_ = AnimationState::Idle;
@@ -194,8 +250,8 @@ private:
 	static const int kSpriteSize = 256;
 
 	// 画面上での描画サイズ
-	float spriteWidth_ = 128.0f;
-	float spriteHeight_ = 128.0f;
+	float spriteWidth_ = 192.0f;
+	float spriteHeight_ = 192.0f;
 
 	// 体の向き
 	bool isFacingRight_ = true;

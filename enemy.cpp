@@ -1,5 +1,6 @@
 #include "enemy.h"
 #include <Novice.h>
+#include "Effect.h"
 #include <cmath>
 #include <algorithm>
 #include <cstdlib>
@@ -60,6 +61,22 @@ void Enemy::Initialize(float x, float y, int shootDelay) {
 
 	damageTimer_ = 0;
 	shootTimer_ = shootDelay;
+
+	// 雑魚敵の画像
+	if (enemyTexture_ < 0) {
+		enemyTexture_ = Novice::LoadTexture(
+			"./NoviceResources/Resources/EnemyIdle.png");
+	}
+
+	// 雑魚敵弾の画像
+	if (enemyBulletTexture_ < 0) {
+		enemyBulletTexture_ = Novice::LoadTexture(
+			"./NoviceResources/Resources/EnemyBullet.png");
+	}
+
+	// アニメーション初期化
+	animationFrame_ = 0;
+	animationTimer_ = 0;
 }
 
 void Enemy::Relocate(float x, float y) {
@@ -363,12 +380,28 @@ void Enemy::Update(Player& player, const Map& map) {
 			);
 
 			if (isHit && !wasHit) {
+
+				// ビームの命中位置に火花を生成
+				HitEffect::SpawnOnBox(
+					seg.startX, seg.startY,
+					seg.endX, seg.endY,
+					x_, y_,
+					width_, height_,
+					10.0f
+				);
+
 				hp_ -= player.beamDamage_;
 				damageTimer_ = 4;
 
 				if (hp_ <= 0) {
 					hp_ = 0;
 					isAlive_ = false;
+
+					// 雑魚敵の中心で爆発
+					DeathEffect::Spawn(
+						x_ + width_ / 2.0f,
+						y_ + height_ / 2.0f
+					);
 
 					for (int k = 0; k < kMaxBullets; k++) {
 						bullets_[k].isActive = false;
@@ -382,6 +415,20 @@ void Enemy::Update(Player& player, const Map& map) {
 
 		if (!isAlive_) {
 			break;
+		}
+	}
+
+	// アニメーション更新
+	animationTimer_++;
+
+	if (animationTimer_ >= animationInterval_) {
+
+		animationTimer_ = 0;
+
+		animationFrame_++;
+
+		if (animationFrame_ >= kEnemyAnimationFrames) {
+			animationFrame_ = 0;
 		}
 	}
 
@@ -399,29 +446,32 @@ void Enemy::Draw() {
 		return;
 	}
 
-	unsigned int color = (damageTimer_ > 0) ? WHITE : 0xFF8800FF;
+	// 被弾時の色
+	unsigned int color =
+		(damageTimer_ > 0) ? 0xFF7777FF : WHITE;
 
-	Novice::DrawBox(
+	// スプライトシートの切り出し位置
+	int srcX = animationFrame_ * kEnemySpriteSize;
+
+	// 雑魚敵本体
+	Novice::DrawQuad(
 		static_cast<int>(x_),
 		static_cast<int>(y_),
-		static_cast<int>(width_),
-		static_cast<int>(height_),
-		0.0f,
-		color,
-		kFillModeSolid
-	);
 
-	int centerX = static_cast<int>(x_ + width_ / 2.0f);
-	int centerY = static_cast<int>(y_ + height_ / 2.0f);
+		static_cast<int>(x_ + width_),
+		static_cast<int>(y_),
 
-	Novice::DrawEllipse(
-		centerX,
-		centerY,
-		15,
-		15,
-		0.0f,
-		RED,
-		kFillModeSolid
+		static_cast<int>(x_),
+		static_cast<int>(y_ + height_),
+
+		static_cast<int>(x_ + width_),
+		static_cast<int>(y_ + height_),
+
+		srcX, 0,
+		kEnemySpriteSize, kEnemySpriteSize,
+
+		enemyTexture_,
+		color
 	);
 
 	int barWidth = static_cast<int>(width_);
@@ -457,24 +507,24 @@ void Enemy::Draw() {
 			continue;
 		}
 
-		Novice::DrawEllipse(
-			static_cast<int>(bullet.x),
-			static_cast<int>(bullet.y),
-			static_cast<int>(bullet.radius),
-			static_cast<int>(bullet.radius),
-			0.0f,
-			0xFF8800FF,
-			kFillModeSolid
-		);
+		Novice::DrawQuad(
+			static_cast<int>(bullet.x - bullet.radius),
+			static_cast<int>(bullet.y - bullet.radius),
 
-		Novice::DrawEllipse(
-			static_cast<int>(bullet.x),
-			static_cast<int>(bullet.y),
-			5,
-			5,
-			0.0f,
-			WHITE,
-			kFillModeSolid
+			static_cast<int>(bullet.x + bullet.radius),
+			static_cast<int>(bullet.y - bullet.radius),
+
+			static_cast<int>(bullet.x - bullet.radius),
+			static_cast<int>(bullet.y + bullet.radius),
+
+			static_cast<int>(bullet.x + bullet.radius),
+			static_cast<int>(bullet.y + bullet.radius),
+
+			0, 0,
+			24, 24,
+
+			enemyBulletTexture_,
+			WHITE
 		);
 	}
 }

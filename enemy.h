@@ -56,6 +56,20 @@ private:
 	// 被弾演出
 	int damageTimer_ = 0;
 
+	// 雑魚敵の画像
+	int enemyTexture_ = -1;
+	int enemyBulletTexture_ = -1;
+
+	// アニメーション管理
+	int animationFrame_ = 0;
+	int animationTimer_ = 0;
+
+	// アニメーション設定
+	static const int kEnemySpriteSize = 64;
+	static const int kEnemyAnimationFrames = 6;
+
+	int animationInterval_ = 6;
+
 	// 攻撃用の弾
 	struct EnemyBullet {
 		float x = 0.0f;

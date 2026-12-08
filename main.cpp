@@ -4,6 +4,7 @@
 #include "boss.h"
 #include "enemy.h"
 #include "screen.h"
+#include "Effect.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -172,6 +173,9 @@ void ResetGame(Map& map, Player& player, Boss& boss, Enemy enemies[], int enemyC
 	player.Initialize();
 	boss.Initialize();
 
+	// 全エフェクトの初期化
+	Effect::Initialize();
+
 	map.SetPhaseMap(boss.GetHpPhase());
 
 	// 開始時は雑魚敵なし
@@ -180,7 +184,11 @@ void ResetGame(Map& map, Player& player, Boss& boss, Enemy enemies[], int enemyC
 	}
 }
 
-void LoadTutorialStage(Map& map, Player& player, Enemy enemies[], int enemyCount, int stage) {
+void LoadTutorialStage(Map& map, Player& player,
+	Enemy enemies[], int enemyCount, int stage) {
+
+	Effect::Initialize();
+
 	player.Initialize();
 	map.SetTutorialMap(stage);
 	player.WarpToLeftSafePosition(map, 180.0f, 500.0f);
@@ -248,18 +256,37 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 		switch (scene) {
 		case Scene::Title:
+
 			screen.Update(keys, preKeys);
 			screen.Draw();
-			Novice::ScreenPrintf(80, 120, "SPACE / ENTER : START (TUTORIAL -> MAIN)");
 
-			// ゲーム開始時はチュートリアル ステージ1 から開始
 			if (screen.IsDecided()) {
-				StartTutorial(map, player, enemies, kMaxEnemies, tutorialStage);
+
+				// 終了が選択されている場合
+				if (screen.IsExitSelected()) {
+					Novice::EndFrame();
+					Novice::Finalize();
+					return 0;
+				}
+
+				// スタートが選択されている場合
+				StartTutorial(
+					map,
+					player,
+					enemies,
+					kMaxEnemies,
+					tutorialStage
+				);
+
 				scene = Scene::Tutorial;
 			}
+
 			break;
 
 		case Scene::Tutorial: {
+
+			Effect::Update();
+
 			player.Update(keys, preKeys, map, enemies, kMaxEnemies);
 			map.Update();
 
@@ -277,6 +304,10 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 			map.Draw();
 			player.Draw();
+
+			Effect::Draw();
+
+			player.DrawMousePointer();
 
 			if (tutorialStage == 1) {
 				Novice::ScreenPrintf(80, 40, "[TUTORIAL 1/2] Touch or Shoot '3' to Go to Stage 2");
@@ -301,6 +332,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		}
 
 		case Scene::Play:
+
+			Effect::Update();
+
 			player.Update(keys, preKeys, map, enemies, kMaxEnemies);
 			boss.Update(player, map);
 
@@ -333,10 +367,17 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 			map.Draw();
 			player.Draw();
+
 			for (int i = 0; i < kMaxEnemies; i++) {
 				enemies[i].Draw();
 			}
+
 			boss.Draw();
+
+			Effect::Draw();
+
+			// ポインターを最前面に描画
+			player.DrawMousePointer();
 
 			if (!boss.IsAlive()) {
 				screen.Start(GameScreen::Type::GameClear);
