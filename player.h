@@ -144,13 +144,22 @@ private:
 	// 地面にいるか
 	bool isGround_ = false;
 
+	// 壁張り付き・壁ジャンプ関連（-1: 左壁, 0: なし, 1: 右壁）
+	int wallContact_ = 0;
+	float wallSlideSpeed_ = 3.0f;
+	float wallJumpSpeedX_ = 16.0f;
+	float wallJumpPowerY_ = -28.0f;
+	int wallJumpLockTimer_ = 0;
+	int wallJumpLockDuration_ = 8;
+	int lastWallJumpDirX_ = 0;
+
 	int beamTexture_ = -1;
 
-// ==========================================
-// プレイヤーアニメーション
-// ==========================================
+	// ==========================================
+	// プレイヤーアニメーション
+	// ==========================================
 
-// 画像ハンドル
+	// 画像ハンドル
 	int idleTexture_ = -1;
 	int runTexture_ = -1;
 	int backTexture_ = -1;

@@ -16,6 +16,10 @@ void Player::Initialize() {
 	velocityY_ = 0.0f;
 	isGround_ = false;
 
+	wallContact_ = 0;
+	wallJumpLockTimer_ = 0;
+	lastWallJumpDirX_ = 0;
+
 	// 照準の初期位置（1920x1080の中央）
 	aimX_ = 960.0f;
 	aimY_ = 540.0f;
@@ -120,6 +124,8 @@ void Player::WarpToLeftSafePosition(const Map& map, float spawnX, float spawnY) 
 	y_ = candidateY;
 	velocityY_ = 0.0f;
 	isGround_ = false;
+	wallContact_ = 0;
+	wallJumpLockTimer_ = 0;
 }
 
 void Player::WarpToLeftArea(const Map& map, float targetX, float targetY) {
@@ -167,6 +173,8 @@ void Player::WarpToLeftArea(const Map& map, float targetX, float targetY) {
 	y_ = std::clamp(nextY, 0.0f, 1080.0f - height_);
 	velocityY_ = 0.0f;
 	isGround_ = false;
+	wallContact_ = 0;
+	wallJumpLockTimer_ = 0;
 }
 
 void Player::ShiftBy(float offsetX, float offsetY, const Map& map) {
@@ -174,6 +182,8 @@ void Player::ShiftBy(float offsetX, float offsetY, const Map& map) {
 	y_ = std::clamp(y_ + offsetY, 0.0f, 1080.0f - height_);
 	velocityY_ = 0.0f;
 	isGround_ = false;
+	wallContact_ = 0;
+	wallJumpLockTimer_ = 0;
 
 	map.ResolveOverlap(x_, y_, width_, height_);
 	if (IsBoxCollidingWithMap(x_, y_, width_, height_, map)) {
@@ -203,6 +213,11 @@ void Player::Update(
 		invincibleTimer_--;
 	}
 
+	// 壁ジャンプ軌道ロックタイマーを減らす
+	if (wallJumpLockTimer_ > 0) {
+		wallJumpLockTimer_--;
+	}
+
 	if (IsBoxCollidingWithMap(x_, y_, width_, height_, map)) {
 		WarpToLeftSafePosition(map, x_, y_);
 	}
@@ -225,18 +240,25 @@ void Player::Update(
 	int mouseY = 0;
 	Novice::GetMousePosition(&mouseX, &mouseY);
 
+	bool pressingLeft = (keys[DIK_A] || lStickX < -8000 || Novice::IsPressButton(0, kPadButton2));
+	bool pressingRight = (keys[DIK_D] || lStickX > 8000 || Novice::IsPressButton(0, kPadButton3));
+
 	// -----------------------------------------
 	// 1. プレイヤーの左右移動 & マップ（壁）との当たり判定
 	// -----------------------------------------
-// 移動前の座標を保存
 	float previousX = x_;
 
 	float moveX = 0.0f;
-	if (keys[DIK_A] || lStickX < -8000 || Novice::IsPressButton(0, kPadButton2)) {
-		moveX -= speed_;
+	if (wallJumpLockTimer_ <= 0) {
+		if (pressingLeft) {
+			moveX -= speed_;
+		}
+		if (pressingRight) {
+			moveX += speed_;
+		}
 	}
-	if (keys[DIK_D] || lStickX > 8000 || Novice::IsPressButton(0, kPadButton3)) {
-		moveX += speed_;
+	else {
+		moveX = static_cast<float>(lastWallJumpDirX_) * wallJumpSpeedX_;
 	}
 
 	x_ += moveX;
@@ -265,16 +287,59 @@ void Player::Update(
 		}
 	}
 
-	// ジャンプ
-	if (((keys[DIK_SPACE] && !preKeys[DIK_SPACE]) || Novice::IsTriggerButton(0, kPadButton10)) && isGround_) {
-		velocityY_ = jumpPower_;
-		isGround_ = false;
+	// 空中にいるときの壁張り付き判定（-1: 左壁, 0: なし, 1: 右壁）
+	wallContact_ = 0;
+	if (!isGround_) {
+		const float wallCheckMargin = 2.0f;
+		float checkRightX = x_ + width_ + wallCheckMargin;
+		float checkLeftX = x_ - wallCheckMargin;
+
+		bool touchRightWall =
+			(checkRightX < 1920.0f) &&
+			(map.IsSolidWorld(checkRightX, topY) ||
+				map.IsSolidWorld(checkRightX, midY) ||
+				map.IsSolidWorld(checkRightX, bottomY));
+
+		bool touchLeftWall =
+			(checkLeftX > 0.0f) &&
+			(map.IsSolidWorld(checkLeftX, topY) ||
+				map.IsSolidWorld(checkLeftX, midY) ||
+				map.IsSolidWorld(checkLeftX, bottomY));
+
+		if (touchRightWall && pressingRight) {
+			wallContact_ = 1;
+		}
+		else if (touchLeftWall && pressingLeft) {
+			wallContact_ = -1;
+		}
+	}
+
+	// ジャンプ（地上ジャンプ / 壁ジャンプ）
+	bool jumpTriggered = (keys[DIK_SPACE] && !preKeys[DIK_SPACE]) || Novice::IsTriggerButton(0, kPadButton10);
+	if (jumpTriggered) {
+		if (isGround_) {
+			velocityY_ = jumpPower_;
+			isGround_ = false;
+			wallContact_ = 0;
+			wallJumpLockTimer_ = 0;
+		}
+		else if (wallContact_ != 0) {
+			int awayDir = -wallContact_;
+			x_ = std::clamp(x_ + static_cast<float>(awayDir) * 4.0f, 0.0f, 1920.0f - width_);
+			velocityY_ = wallJumpPowerY_;
+			lastWallJumpDirX_ = awayDir;
+			wallJumpLockTimer_ = wallJumpLockDuration_;
+			wallContact_ = 0;
+		}
 	}
 
 	// -----------------------------------------
-	// 2. 重力 & マップ（床・天井）との当たり判定
+	// 2. 重力 & 壁張り付き時の落下速度制限 & 床・天井判定
 	// -----------------------------------------
 	velocityY_ += gravity_;
+	if (!isGround_ && wallContact_ != 0 && velocityY_ > wallSlideSpeed_) {
+		velocityY_ = wallSlideSpeed_;
+	}
 	y_ += velocityY_;
 
 	float leftX = x_ + 1.0f;
@@ -290,6 +355,8 @@ void Player::Update(
 			y_ = static_cast<float>(mapY * kMapChipSize) - height_;
 			velocityY_ = 0.0f;
 			isGround_ = true;
+			wallContact_ = 0;
+			wallJumpLockTimer_ = 0;
 		}
 		else {
 			isGround_ = false;
@@ -353,10 +420,10 @@ void Player::Update(
 	aimY_ = std::clamp(aimY_, 0.0f, 1080.0f);
 
 	// ==========================================
-// プレイヤーアニメーションの更新
-// ==========================================
+	// プレイヤーアニメーションの更新
+	// ==========================================
 
-// プレイヤーの中心座標
+	// プレイヤーの中心座標
 	float playerCenterX = x_ + width_ / 2.0f;
 
 	// 照準の方向に体を向ける
@@ -383,31 +450,21 @@ void Player::Update(
 
 	// 空中を最優先
 	if (!isGround_) {
-
 		nextState = AnimationState::Jump;
-
 	}
 	else if (isMoving && isBackward) {
-
 		nextState = AnimationState::Back;
-
 	}
 	else if (isMoving) {
-
 		nextState = AnimationState::Run;
-
 	}
 	else {
-
 		nextState = AnimationState::Idle;
-
 	}
 
 	// 状態が切り替わった場合
 	if (animationState_ != nextState) {
-
 		animationState_ = nextState;
-
 		animationFrame_ = 0;
 		animationTimer_ = 0;
 	}
@@ -417,27 +474,22 @@ void Player::Update(
 	int interval = 1;
 
 	switch (animationState_) {
-
 	case AnimationState::Idle:
-
 		frameCount = kIdleFrames;
 		interval = idleInterval_;
 		break;
 
 	case AnimationState::Run:
-
 		frameCount = kRunFrames;
 		interval = runInterval_;
 		break;
 
 	case AnimationState::Back:
-
 		frameCount = kBackFrames;
 		interval = backInterval_;
 		break;
 
 	case AnimationState::Jump:
-
 		frameCount = kJumpFrames;
 		interval = 1;
 		break;
@@ -445,23 +497,18 @@ void Player::Update(
 
 	// アニメーションの再生
 	if (frameCount > 1) {
-
 		animationTimer_++;
 
 		if (animationTimer_ >= interval) {
-
 			animationTimer_ = 0;
-
 			animationFrame_++;
 
 			if (animationFrame_ >= frameCount) {
 				animationFrame_ = 0;
 			}
 		}
-
 	}
 	else {
-
 		animationFrame_ = 0;
 		animationTimer_ = 0;
 	}
@@ -650,7 +697,6 @@ void Player::Draw() {
 
 	// アニメーション画像の切り替え
 	switch (animationState_) {
-
 	case AnimationState::Idle:
 		texture = idleTexture_;
 		break;
