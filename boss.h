@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include "player.h"
 #include "map.h"
+#include "HPBar.h"
 
 class Boss {
 public:
@@ -19,6 +20,9 @@ public:
 
 	// スタン中か
 	bool IsStunned() const { return stunTimer_ > 0; }
+
+	// HPバー
+	HPBar hpBar_;
 
 	// 現在の弱点フェーズ（0:未発動, 1:75%弱点, 2:50%弱点, 3:25%弱点）
 	int GetBarrierPhase() const { return barrierPhase_; }
@@ -313,6 +317,11 @@ private:
 	int spikeTexture_ = -1;
 	int bombTexture_ = -1;
 	int hazardSmokeTexture_ = -1;
+
+	// 攻撃予告画像
+	int spikeWarningTexture_ = -1;
+	int beamWarningTexture_ = -1;
+
 	struct HazardParticle {
 		float x, y, vx, vy, size, angle, spin;
 		int life, maxLife;

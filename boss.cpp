@@ -1,6 +1,7 @@
 ﻿#include "boss.h"
 #include <Novice.h>
 #include "Effect.h"
+#include "ScreenShake.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -312,6 +313,27 @@ void Boss::Initialize() {
 		bossBulletTexture_ = Novice::LoadTexture(
 			"./NoviceResources/Resources/BossBullet.png");
 	}
+
+	// 棘の予告画像
+	if (spikeWarningTexture_ < 0) {
+		spikeWarningTexture_ = Novice::LoadTexture(
+			"./NoviceResources/Resources/BossSpikeWarning.png"
+		);
+	}
+
+	// ビームの予告画像
+	if (beamWarningTexture_ < 0) {
+		beamWarningTexture_ = Novice::LoadTexture(
+			"./NoviceResources/Resources/BossBeamWarning.png"
+		);
+	}
+
+	hpBar_.Initialize(
+		"./NoviceResources/Resources/BossHPFrame.png",
+		"./NoviceResources/Resources/BossHPGauge.png",
+		"./NoviceResources/Resources/BossHPBack.png",
+		800
+	);
 
 	if (spikeTexture_ < 0) spikeTexture_ = Novice::LoadTexture("./NoviceResources/Resources/BossSpike.png");
 	if (bombTexture_ < 0) bombTexture_ = Novice::LoadTexture("./NoviceResources/Resources/BossBomb.png");
@@ -829,6 +851,9 @@ void Boss::Update(Player& player, Map& map) {
 		return;
 	}
 
+	// HPバーの更新
+	hpBar_.Update(hp_, maxHp_);
+
 	// ボスの脈動
 	wobbleAngle_ += wobbleSpeed_;
 
@@ -909,10 +934,14 @@ void Boss::Update(Player& player, Map& map) {
 		break;
 
 	case State::Charge:
-		// ビームの予兆（Beam 攻撃のときだけ入る）
+
 		if (stateTimer_ <= 0) {
+
 			state_ = State::Attack;
 			stateTimer_ = attackDuration_;
+
+			// ビーム発射時のシェイク
+			ScreenShake::Start(15.0f, 30);
 		}
 		break;
 
@@ -1168,6 +1197,10 @@ void Boss::Update(Player& player, Map& map) {
 
 						if (GetRemainingWeakCount() <= 0) {
 							hasBarrier_ = false;
+
+							// バリア破壊時のシェイク
+							ScreenShake::Start(25.0f, 36);
+
 							barrierPhase_ = 0;
 							clearedBarrierCount_++;
 							if (hasValidMap) {
@@ -1415,7 +1448,9 @@ void Boss::Draw() {
 	if (warpFlash > 0.0f) {
 
 		unsigned int alpha =
-			static_cast<unsigned int>(warpFlash * 255.0f);
+			static_cast<unsigned int>(
+				std::sqrt(warpFlash) * 255.0f
+				);
 
 		unsigned int flashColor =
 			0xFFFFFF00u | alpha;
@@ -1483,13 +1518,10 @@ void Boss::Draw() {
 		const float pad = barrierPadding_ +
 			static_cast<float>(barrierPhase_ - 1) * 6.0f;
 
-		// イーズアウトで滑らかにフェードイン
-		float t = barrierAlpha_;
-		float easedAlpha = 1.0f - (1.0f - t) * (1.0f - t);
-
-		// 最大透明度を反映
-		unsigned int alpha = static_cast<unsigned int>(
-			easedAlpha * barrierMaxAlpha_ * 255.0f
+    // 最大透明度を反映
+	unsigned int alpha =
+		static_cast<unsigned int>(
+			barrierAlpha_ * 255.0f
 			);
 
 		unsigned int barrierColor = 0xFFFFFF00u | alpha;
@@ -1586,25 +1618,16 @@ void Boss::Draw() {
 		);
 	}
 
-	int barMaxWidth = 800;
-	int barHeight = 24;
-	int barX = (1920 - barMaxWidth) / 2;
+	// ボスHPバー
+	int barX = 560;
 	int barY = 40;
+	int barHeight = 28;
 
-	Novice::DrawBox(barX - 4, barY - 4, barMaxWidth + 8, barHeight + 8, 0.0f, BLACK, kFillModeSolid);
-	float hpRatio = (maxHp_ > 0)
-		? (static_cast<float>(hp_) / static_cast<float>(maxHp_))
-		: 0.0f;
-	hpRatio = (std::max)(0.0f, (std::min)(1.0f, hpRatio));
-	int currentBarWidth = static_cast<int>(static_cast<float>(barMaxWidth) * hpRatio);
-	Novice::DrawBox(barX, barY, currentBarWidth, barHeight, 0.0f, RED, kFillModeSolid);
-
-	int t75X = barX + (barMaxWidth * 3) / 4;
-	int t50X = barX + barMaxWidth / 2;
-	int t25X = barX + barMaxWidth / 4;
-	Novice::DrawLine(t75X, barY - 4, t75X, barY + barHeight + 4, 0xFFD400);
-	Novice::DrawLine(t50X, barY - 4, t50X, barY + barHeight + 4, 0xFFAA00);
-	Novice::DrawLine(t25X, barY - 4, t25X, barY + barHeight + 4, 0xFF4444);
+	hpBar_.Draw(
+		barX,
+		barY,
+		hasBarrier_
+	);
 
 	Novice::ScreenPrintf(barX, barY + barHeight + 8, "BOSS PHASE: %d (HP %d / %d)", hpPhase_ + 1, hp_, maxHp_);
 
@@ -1872,10 +1895,23 @@ void Boss::UpdateSpikes(Player& player) {
 		}
 
 		spike.timer++;
-		if (spike.timer == spike.warnFrames) SpawnHazardParticles(spike.x, spike.groundY, false);
+
+		// 棘の出現時間が終了したら無効化
 		if (spike.timer >= spike.warnFrames + totalFrames) {
 			spike.isActive = false;
 			continue;
+		}
+
+		if (spike.timer == spike.warnFrames) {
+
+			SpawnHazardParticles(
+				spike.x,
+				spike.groundY,
+				false
+			);
+
+			// 棘の出現時のシェイク
+			ScreenShake::Start(8.0f, 12);
 		}
 
 		float h = GetSpikeHeight(spike);
@@ -1990,6 +2026,9 @@ void Boss::DetonateBomb(int index) {
 	Bomb& bomb = bombs_[index];
 	bomb.isActive = false;
 	SpawnHazardParticles(bomb.x, bomb.y, true);
+
+	// 爆発時のシェイク
+	ScreenShake::Start(18.0f, 24);
 
 	for (int i = 0; i < kMaxExplosions; i++) {
 		if (!explosions_[i].isActive) {
@@ -2149,34 +2188,48 @@ void Boss::DrawBeamEffects() const {
 	float centerY = y_ + height_ / 2.0f;
 	float startX = GetBeamStartX();
 
+	// ビームの発射予告
 	if (state_ == State::Charge && attackType_ == AttackType::Beam) {
-		float progress = 1.0f - (static_cast<float>(stateTimer_) / static_cast<float>((std::max)(1, chargeDuration_)));
 
+		// 通常ビームは真左
+		float angle = kPi;
+
+		// 掃射ビームの場合は開始角度に合わせる
 		if (beamIsSweep_) {
-			// 掃射の開始位置を予告する
-			float startOffset = sweepFromAbove_ ? kBeamSweepOffset : -kBeamSweepOffset;
-			float angle = kPi + startOffset;
+			float startOffset =
+				sweepFromAbove_ ? kBeamSweepOffset : -kBeamSweepOffset;
 
-			DrawThickSegment(startX, centerY,
-				startX + std::cos(angle) * kBeamLength,
-				centerY + std::sin(angle) * kBeamLength,
-				beamHeight_, whiteTexture_, 0xFF000044);
-		} else {
-			int warnY = static_cast<int>(centerY - beamHeight_ / 2.0f);
-
-			Novice::DrawBox(0, warnY,
-				static_cast<int>(startX),
-				static_cast<int>(beamHeight_),
-				0.0f, 0xFF000044, kFillModeSolid);
+			angle += startOffset;
 		}
 
-		int chargeRadius = static_cast<int>(60.0f * progress);
+		// 予告線の終点
+		float endX = startX + cosf(angle) * kBeamLength;
+		float endY = centerY + sinf(angle) * kBeamLength;
 
-		Novice::DrawEllipse(
-			static_cast<int>(startX),
-			static_cast<int>(centerY),
-			chargeRadius, chargeRadius,
-			0.0f, 0xFFFF00FF, kFillModeSolid);
+		// ビームの太さ
+		float nx = -sinf(angle) * beamHeight_ / 2.0f;
+		float ny = cosf(angle) * beamHeight_ / 2.0f;
+
+		// 予告画像の描画
+		Novice::DrawQuad(
+			static_cast<int>(startX + nx),
+			static_cast<int>(centerY + ny),
+
+			static_cast<int>(endX + nx),
+			static_cast<int>(endY + ny),
+
+			static_cast<int>(startX - nx),
+			static_cast<int>(centerY - ny),
+
+			static_cast<int>(endX - nx),
+			static_cast<int>(endY - ny),
+
+			0, 0,
+			1920, 128,
+
+			beamWarningTexture_,
+			0xFFFFFF66
+		);
 	}
 
 	// ビーム発射中か
@@ -2280,13 +2333,53 @@ void Boss::DrawSpikes() const {
 
 		float left = spike.x - kSpikeWidth * 0.5f;
 
+		// 棘の出現予告
 		if (spike.timer < spike.warnFrames) {
-			// 予兆：落下地点の点滅マーカーと、棘が出る範囲の枠
-			unsigned int warnColor = ((spike.timer / 6) % 2 == 0) ? 0xFF000099 : 0xFF6666CC;
-			Novice::DrawBox(static_cast<int>(left), static_cast<int>(spike.groundY) - 12,
-				static_cast<int>(kSpikeWidth), 12, 0.0f, warnColor, kFillModeSolid);
-			Novice::DrawBox(static_cast<int>(left), static_cast<int>(spike.groundY - kSpikeHeight),
-				static_cast<int>(kSpikeWidth), static_cast<int>(kSpikeHeight), 0.0f, 0xFF000066, kFillModeWireFrame);
+
+			// 出現までの進行度
+			float t = static_cast<float>(spike.timer) /
+				static_cast<float>(spike.warnFrames);
+
+			// 出現が近づくほど点滅を速くする
+			float phase = 6.283185f *
+				(t * 2.0f + t * t * 4.0f);
+
+			// 透明度を変化させる
+			float alpha =
+				0.2f + 0.6f *
+				(std::sin(phase) * 0.5f + 0.5f);
+
+			unsigned int color =
+				0xFFFFFF00u |
+				static_cast<unsigned int>(alpha * 255.0f);
+
+			// 予告の描画範囲
+			float yleft = spike.x - kSpikeWidth / 2.0f;
+			float right = spike.x + kSpikeWidth / 2.0f;
+
+			float top = spike.groundY - 100.0f;
+			float bottom = spike.groundY;
+
+			Novice::DrawQuad(
+				static_cast<int>(yleft),
+				static_cast<int>(top),
+
+				static_cast<int>(right),
+				static_cast<int>(top),
+
+				static_cast<int>(yleft),
+				static_cast<int>(bottom),
+
+				static_cast<int>(right),
+				static_cast<int>(bottom),
+
+				0, 0,
+				100, 100,
+
+				spikeWarningTexture_,
+				color
+			);
+
 			continue;
 		}
 
