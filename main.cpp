@@ -6,6 +6,7 @@
 #include "screen.h"
 #include "Effect.h"
 #include "ScreenShake.h"
+#include "SoundEffect.h"
 #include "Sound.h"
 #include "DeathSlow.h"
 #include "ClearEffect.h"
@@ -154,8 +155,7 @@ void RelocateEnemies(Enemy enemies[], const Map& map, const Player& player) {
 		float y = 0.0f;
 		if (FindEnemyPosition(map, player, enemies, i, x, y)) {
 			enemies[i].Relocate(x, y);
-		}
-		else {
+		} else {
 			enemies[i].Disable();
 		}
 	}
@@ -166,8 +166,7 @@ void UpdateEnemiesOnMapShift(Enemy enemies[], const Map& map, const Player& play
 	if (boss.HasBarrier() && boss.GetBarrierPhase() != spawnedPhase) {
 		spawnedPhase = boss.GetBarrierPhase();
 		SpawnEnemyWave(enemies, kEnemyCountByPhase[spawnedPhase], map, player);
-	}
-	else {
+	} else {
 		RelocateEnemies(enemies, map, player);
 	}
 }
@@ -220,9 +219,12 @@ void StartMainPlay(Map& map, Player& player, Boss& boss, Enemy enemies[], int& s
 int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	Novice::Initialize(kWindowTitle, 1920, 1080);
 	Novice::SetMouseCursorVisibility(0);
+  
+// BGMの初期化
+Sound::Initialize();
 
-	// 音声の初期化
-	Sound::Initialize();
+// 効果音の初期化
+SE::Initialize();
 
 	std::srand(static_cast<unsigned int>(std::time(nullptr)));
 
@@ -269,6 +271,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		Novice::BeginFrame();
 		memcpy(preKeys, keys, 256);
 		Novice::GetHitKeyStateAll(keys);
+		SE::Update();
 
 		switch (scene) {
 		case Scene::Title:
@@ -337,18 +340,17 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			if (tutorialStage == 1) {
 				Novice::ScreenPrintf(80, 40, "[TUTORIAL 1/2] Touch or Shoot '3' to Go to Stage 2");
 				Novice::ScreenPrintf(80, 70, "R : SKIP TO MAIN GAME");
-			}
-			else {
+			} else {
 				Novice::ScreenPrintf(80, 40, "[TUTORIAL 2/2] Touch or Shoot '3' to Start Main Game");
 				Novice::ScreenPrintf(80, 70, "R : SKIP TO MAIN GAME");
 			}
 
 			if (advanceTriggered) {
+				SE::Play(SE::StageAdvance);
 				if (tutorialStage == 1) {
 					tutorialStage = 2;
 					LoadTutorialStage(map, player, enemies, kMaxEnemies, tutorialStage);
-				}
-				else {
+				} else {
 					StartMainPlay(map, player, boss, enemies, spawnedEnemyPhase, previousShiftCount);
 					scene = Scene::Play;
 				}
@@ -399,7 +401,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					if (!player.IsDead()) {
 						player.WarpToLeftSafePosition(map, 180.0f, player.GetY());
 					}
-
 					boss.NotifyMapChanged(map);
 				}
 
@@ -549,6 +550,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				isGameOverStarted = true;
 
 				screen.StartGameOver();
+        
+        SE::Play(SE::GameOver);
 			}
 
 			// ゲームオーバー演出の更新
@@ -576,7 +579,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 				isClearResultStarted = true;
 
-				screen.StartGameClear();
+        screen.StartGameClear();
+        SE::Play(SE::GameClear);
 			}
 
 			// ==========================================
@@ -735,23 +739,22 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				if (screen.GetResultChoice() == GameScreen::ResultChoice::Retry) {
 					StartMainPlay(map, player, boss, enemies, spawnedEnemyPhase, previousShiftCount);
 					scene = Scene::Play;
-				}
-				else {
+				} else {
 					screen.Start(GameScreen::Type::Title);
 					scene = Scene::Title;
 				}
 			}
 			break;
-		}
+					}
 
-		Novice::EndFrame();
-		if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) {
-			break;
-		}
-	}
+					Novice::EndFrame();
+					if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) {
+						break;
+					}
+				}
 
-	Sound::StopBGM();
+				Sound::StopBGM();
 
-	Novice::Finalize();
-	return 0;
-}
+				Novice::Finalize();
+				return 0;
+			}

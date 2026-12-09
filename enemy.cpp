@@ -214,6 +214,7 @@ void Enemy::CancelBulletsByBeam(const Player& player, float beamHalfWidth) {
 
 				if (distSq <= hitRadiusSq) {
 					enemyBullet.isActive = false;
+					SE::Play(SE::EnemyBulletBreak);
 					canceled = true;
 					break;
 				}
@@ -267,6 +268,7 @@ void Enemy::Update(Player& player, const Map& map) {
 				bullets_[i].velocityY = dy * bulletSpeed_;
 				bullets_[i].radius = bulletRadius_;
 				bullets_[i].isActive = true;
+				SE::Play(SE::EnemyShot);
 				break;
 			}
 		}
@@ -344,6 +346,7 @@ void Enemy::Update(Player& player, const Map& map) {
 
 					if (dist <= bullet.radius + beamRadius) {
 						bullet.isActive = false;
+						SE::Play(SE::EnemyBulletBreak);
 						break;
 					}
 				}
@@ -394,9 +397,14 @@ void Enemy::Update(Player& player, const Map& map) {
 				hp_ -= player.beamDamage_;
 				damageTimer_ = 4;
 
+				if (hp_ > 0) {
+					SE::Play(SE::EnemyHit);
+				}
+
 				if (hp_ <= 0) {
 					hp_ = 0;
 					isAlive_ = false;
+					SE::Play(SE::EnemyDeath);
 
 					// 雑魚敵の中心で爆発
 					DeathEffect::Spawn(

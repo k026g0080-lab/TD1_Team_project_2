@@ -1,6 +1,7 @@
 #include "screen.h"
 #include <Novice.h>
 #include "ScreenShake.h"
+#include "SoundEffect.h"
 #include <algorithm>
 #include <cmath>
 
@@ -87,8 +88,7 @@ void GameScreen::Start(Type type) {
 
 		menuAlpha_[0] = 1.0f;
 		menuAlpha_[1] = 0.4f;
-	}
-	else if (type_ == Type::GameClear || type_ == Type::GameOver) {
+	} else if (type_ == Type::GameClear || type_ == Type::GameOver) {
 		// リトライを初期選択
 		selectedResultMenu_ = 0;
 	}
@@ -101,8 +101,7 @@ int GameScreen::GetInputWait() const {
 void GameScreen::Update(const char* keys, const char* preKeys) {
 	if (type_ == Type::Title) {
 		UpdateTitle(keys, preKeys);
-	}
-	else if (type_ == Type::GameClear || type_ == Type::GameOver) {
+	} else if (type_ == Type::GameClear || type_ == Type::GameOver) {
 		UpdateResult(keys, preKeys);
 	}
 
@@ -114,6 +113,7 @@ void GameScreen::Update(const char* keys, const char* preKeys) {
 	if ((keys[DIK_SPACE] != 0 && preKeys[DIK_SPACE] == 0) ||
 		(keys[DIK_RETURN] != 0 && preKeys[DIK_RETURN] == 0)) {
 		isDecided_ = true;
+		SE::Play(SE::MenuDecide);
 	}
 }
 
@@ -141,11 +141,13 @@ void GameScreen::UpdateTitle(
 	// ----------------------------
 	if ((keys[DIK_UP] && !preKeys[DIK_UP]) ||
 		(keys[DIK_W] && !preKeys[DIK_W])) {
+		if (selectedMenu_ != 0) { SE::Play(SE::MenuSelect); }
 		selectedMenu_ = 0;
 	}
 
 	if ((keys[DIK_DOWN] && !preKeys[DIK_DOWN]) ||
 		(keys[DIK_S] && !preKeys[DIK_S])) {
+		if (selectedMenu_ != 1) { SE::Play(SE::MenuSelect); }
 		selectedMenu_ = 1;
 	}
 
@@ -160,8 +162,7 @@ void GameScreen::UpdateTitle(
 			// 選択中
 			targetX = 1920.0f - kMenuWidth;
 			targetAlpha = 1.0f;
-		}
-		else {
+		} else {
 			// 未選択
 			targetX = 1920.0f - kMenuWidth / 2.0f;
 			targetAlpha = 0.4f;
@@ -180,11 +181,13 @@ void GameScreen::UpdateTitle(
 void GameScreen::UpdateResult(const char* keys, const char* preKeys) {
 	if ((keys[DIK_UP] && !preKeys[DIK_UP]) ||
 		(keys[DIK_W] && !preKeys[DIK_W])) {
+		if (selectedResultMenu_ != 0) { SE::Play(SE::MenuSelect); }
 		selectedResultMenu_ = 0;
 	}
 
 	if ((keys[DIK_DOWN] && !preKeys[DIK_DOWN]) ||
 		(keys[DIK_S] && !preKeys[DIK_S])) {
+		if (selectedResultMenu_ != 1) { SE::Play(SE::MenuSelect); }
 		selectedResultMenu_ = 1;
 	}
 }
@@ -275,8 +278,7 @@ void GameScreen::DrawTitle() const {
 void GameScreen::DrawResult(int texture, const char* temporaryTitle, unsigned int backgroundColor) const {
 	if (texture != -1) {
 		Novice::DrawSprite(0, 0, texture, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
-	}
-	else {
+	} else {
 		DrawTemporaryBackground(temporaryTitle, backgroundColor);
 	}
 

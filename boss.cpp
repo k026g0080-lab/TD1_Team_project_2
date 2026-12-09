@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include "SoundEffect.h" 
 
 namespace {
 	bool IsValidFloat(float v) {
@@ -603,6 +604,7 @@ void Boss::WarpToRandomPosition(const Player& player, const Map& map) {
 			warpFromX_ = x_ + width_ / 2.0f;
 			warpFromY_ = y_ + height_ / 2.0f;
 			warpEffectTimer_ = kWarpEffectFrames;
+			SE::Play(SE::BossWarp);
 
 			// 移動先だけ保存する
 			warpToX_ = chosenX;
@@ -617,6 +619,7 @@ void Boss::StartWeakPhase(int phase, Player& player, Map& map) {
 	barrierPhase_ = phase;
 	hasBarrier_ = true;
 	barrierTimer_ = 0;
+	SE::Play(SE::BarrierStart);
 	stunTimer_ = 0;
 	pendingMapChangeAfterStun_ = false;
 
@@ -699,6 +702,7 @@ void Boss::CancelHomingBulletsByBeam(const Player& player, float beamHalfWidth) 
 
 				if (distSq <= hitRadiusSq) {
 					homing.isActive = false;
+					SE::Play(SE::BossBulletBreak);
 					canceled = true;
 					break;
 				}
@@ -966,6 +970,7 @@ void Boss::Update(Player& player, Map& map) {
 
 			// ビーム発射時のシェイク
 			ScreenShake::Start(15.0f, 30);
+			SE::Play(SE::BeamFire);
 		}
 		break;
 
@@ -1203,9 +1208,14 @@ void Boss::Update(Player& player, Map& map) {
 						spot.hitCooldown = 6;
 						hitAnySpot = true;
 
+						if (spot.hp > 0) {
+							SE::Play(SE::WeakHit);
+						}
+
 						if (spot.hp <= 0) {
 							spot.hp = 0;
 							spot.isAlive = false;
+							SE::Play(SE::WeakBreak);
 
 							// 弱点の中心で爆発
 							DeathEffect::Spawn(
@@ -1225,6 +1235,7 @@ void Boss::Update(Player& player, Map& map) {
 
 							// バリア破壊時のシェイク
 							ScreenShake::Start(25.0f, 36);
+							SE::Play(SE::BarrierBreak);
 
 							barrierPhase_ = 0;
 							clearedBarrierCount_++;
@@ -1287,8 +1298,11 @@ void Boss::Update(Player& player, Map& map) {
 					if (hp_ <= 0) {
 						hp_ = 0;
 						isAlive_ = false;
+						SE::Play(SE::BossDeath);
 						break;
 					}
+
+					SE::Play(SE::BossHit);
 
 					// スタン中は弱点フェーズに入らず、スタン終了後にマップ切り替え＆弱点チェックへ進む
 					if (TryStartWeakPhase(player, map)) {
@@ -1592,8 +1606,7 @@ void Boss::Draw() {
 		// バリアの大きさ
 		const float pad = barrierPadding_ +
 			static_cast<float>(barrierPhase_ - 1) * 6.0f;
-
-		// 最大透明度を反映
+		// バリアの透明度を反映
 		unsigned int alpha =
 			static_cast<unsigned int>(
 				barrierAlpha_ * 255.0f
@@ -1772,6 +1785,7 @@ void Boss::BeginNextAttack(Player& player) {
 		stateTimer_ = chargeDuration_;
 		targetX_ = player.GetX() + player.GetWidth() / 2.0f;
 		targetY_ = player.GetY() + player.GetHeight() / 2.0f;
+		SE::Play(SE::BeamCharge);
 		beamIsSweep_ = (hpPhase_ >= 3);          // HP25%以下は斜めから掃射
 		sweepFromAbove_ = (std::rand() % 2) == 0; // 斜め上から or 斜め下から
 		break;
@@ -1810,6 +1824,7 @@ void Boss::FireBulletVolley(const Player& player) {
 
 	float baseAngle = std::atan2(playerY - startY, playerX - startX);
 	int count = (std::max)(1, (std::min)(burstCountPerShot_, 3));
+	SE::Play(SE::BossBullet);
 
 	for (int k = 0; k < count; k++) {
 		float offset = (static_cast<float>(k) - static_cast<float>(count - 1) * 0.5f) * kBulletSpread;
@@ -1921,6 +1936,7 @@ void Boss::SpawnSpike(const Player& player, const Map& map) {
 			spikes_[i].timer = 0;
 			spikes_[i].warnFrames = kSpikeWarnFrames[hpPhase_];
 			spikes_[i].isActive = true;
+			SE::Play(SE::SpikeWarn);
 			return;
 		}
 	}
@@ -1988,6 +2004,7 @@ void Boss::UpdateSpikes(Player& player) {
 
 			// 棘の出現時のシェイク
 			ScreenShake::Start(8.0f, 12);
+			SE::Play(SE::SpikeRise);
 		}
 
 		float h = GetSpikeHeight(spike);
@@ -2019,6 +2036,7 @@ void Boss::SpawnStrike(const Player& player) {
 			strikes_[i].timer = 0;
 			strikes_[i].warnFrames = kStrikeWarnFrames[hpPhase_];
 			strikes_[i].isActive = true;
+			SE::Play(SE::StrikeWarn);
 			return;
 		}
 	}
@@ -2051,25 +2069,27 @@ void Boss::UpdateStrikes(Player& player) {
 		// 予測円が満ちた瞬間だけダメージ判定
 // 爆発した瞬間
 		if (st.timer == st.warnFrames) {
+// 爆発の効果音
+SE::Play(SE::StrikeBlast);
 
-			// 爆発の煙を生成
-			SpawnHazardParticles(st.x, st.y, true);
+// 爆発の煙を生成
+SpawnHazardParticles(st.x, st.y, true);
 
-			// 周囲にも煙を生成
-			for (int j = 0; j < 4; j++) {
+// 周囲にも煙を生成
+for (int j = 0; j < 4; j++) {
 
-				float angle = j * kPi / 2.0f;
+    float angle = j * kPi / 2.0f;
 
-				float smokeX = st.x + cosf(angle) * 60.0f;
-				float smokeY = st.y + sinf(angle) * 60.0f;
+    float smokeX = st.x + cosf(angle) * 60.0f;
+    float smokeY = st.y + sinf(angle) * 60.0f;
 
-				SpawnHazardParticles(smokeX, smokeY, true);
-			}
+    SpawnHazardParticles(smokeX, smokeY, true);
+}
 
-			// 爆発時の画面シェイク
-			ScreenShake::Start(12.0f, 18);
+// 爆発時の画面シェイク
+ScreenShake::Start(12.0f, 18);
 
-			// ↓ここから下は既存のダメージ判定
+// ↓ここから下は既存のダメージ判定
 			float closestX = (std::max)(player.GetX(), (std::min)(st.x, player.GetX() + player.GetWidth()));
 			float closestY = (std::max)(player.GetY(), (std::min)(st.y, player.GetY() + player.GetHeight()));
 			float dx = st.x - closestX;
@@ -2098,6 +2118,7 @@ void Boss::LaunchBombs(const Player& player) {
 	float playerX = player.GetX() + player.GetWidth() / 2.0f;
 	float playerY = player.GetY() + player.GetHeight() / 2.0f;
 	float baseAngle = std::atan2(playerY - startY, playerX - startX);
+	SE::Play(SE::BombLaunch);
 
 	for (int k = 0; k < n; k++) {
 		float angle = baseAngle + (static_cast<float>(k) - static_cast<float>(n - 1) * 0.5f) * kBombSpread;
@@ -2125,6 +2146,7 @@ void Boss::DetonateBomb(int index) {
 
 	// 爆発時のシェイク
 	ScreenShake::Start(18.0f, 24);
+	SE::Play(SE::BombExplode);
 
 	for (int i = 0; i < kMaxExplosions; i++) {
 		if (!explosions_[i].isActive) {
@@ -2254,6 +2276,7 @@ void Boss::DestroyProjectilesByPlayerBeam(Player& player) {
 				if (CheckSegmentToBox(seg.startX, seg.startY, seg.endX, seg.endY, beamRadius,
 					bullet.x - bullet.radius, bullet.y - bullet.radius, bullet.radius * 2.0f, bullet.radius * 2.0f)) {
 					bullet.isActive = false;
+					SE::Play(SE::BossBulletBreak);
 					break;
 				}
 			}
@@ -2272,6 +2295,8 @@ void Boss::DestroyProjectilesByPlayerBeam(Player& player) {
 					bomb.hp--;
 					if (bomb.hp <= 0) {
 						DetonateBomb(b);
+					} else {
+						SE::Play(SE::BombHit);
 					}
 					break;
 				}
@@ -2565,22 +2590,17 @@ void Boss::DrawBombs() const {
 		int cx = static_cast<int>(bomb.x);
 		int cy = static_cast<int>(bomb.y);
 		int r = static_cast<int>(bomb.radius);
-
-		// 爆弾の画像描画
+    
 		ScreenShake::DrawQuad(
 			cx - r, cy - r,
 			cx + r, cy - r,
 			cx - r, cy + r,
 			cx + r, cy + r,
-			0, 0,
-			80, 80,
-			bombTexture_,
-			WHITE
+			0, 0, 80, 80,
+			bombTexture_, WHITE
 		);
 
-		// 爆発前の点滅演出
 		if (blink) {
-
 			Novice::SetBlendMode(kBlendModeAdd);
 
 			ScreenShake::DrawQuad(
@@ -2588,10 +2608,8 @@ void Boss::DrawBombs() const {
 				cx + r, cy - r,
 				cx - r, cy + r,
 				cx + r, cy + r,
-				0, 0,
-				80, 80,
-				bombTexture_,
-				WHITE
+				0, 0, 80, 80,
+				bombTexture_, WHITE
 			);
 
 			Novice::SetBlendMode(kBlendModeNormal);

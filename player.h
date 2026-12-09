@@ -1,6 +1,7 @@
 #pragma once
 #include "map.h"
 #include "HPBar.h"
+#include "SoundEffect.h"
 #include "ClearEffect.h"
 #include <algorithm>
 
@@ -80,6 +81,9 @@ public:
 		if (hp_ <= 0) {
 			hp_ = 0;
 			isDead_ = true;
+			SE::Play(SE::PlayerDead);
+		} else {
+			SE::Play(SE::PlayerHit);
 		}
 	}
 
