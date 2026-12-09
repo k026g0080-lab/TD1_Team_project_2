@@ -6,11 +6,10 @@ namespace {
 	constexpr int kScreenWidth = 1920;
 	constexpr int kScreenHeight = 1080;
 
-	// 画像が設定されていない場合に表示する仮画面
-	void DrawTemporaryScreen(const char* title, unsigned int backgroundColor) {
+	// 画像が設定されていない場合に表示する仮背景
+	void DrawTemporaryBackground(const char* title, unsigned int backgroundColor) {
 		Novice::DrawBox(0, 0, kScreenWidth, kScreenHeight, 0.0f, backgroundColor, kFillModeSolid);
-		Novice::ScreenPrintf(kScreenWidth / 2 - 180, kScreenHeight / 2 - 30, "%s", title);
-		Novice::ScreenPrintf(kScreenWidth / 2 - 220, kScreenHeight / 2 + 30, "SPACE / ENTER : DECIDE");
+		Novice::ScreenPrintf(kScreenWidth / 2 - 120, 260, "%s", title);
 	}
 }
 
@@ -45,15 +44,12 @@ void GameScreen::LoadResources(const char* titlePath, const char* gameClearPath,
 	);
 }
 
-
 void GameScreen::Start(Type type) {
-
 	type_ = type;
 	timer_ = 0;
 	isDecided_ = false;
 
 	if (type_ == Type::Title) {
-
 		// アニメーションの初期化
 		titleAnimationTimer_ = 0;
 		titleAnimationFrame_ = 0;
@@ -70,6 +66,10 @@ void GameScreen::Start(Type type) {
 		menuAlpha_[0] = 1.0f;
 		menuAlpha_[1] = 0.4f;
 	}
+	else if (type_ == Type::GameClear || type_ == Type::GameOver) {
+		// リトライを初期選択
+		selectedResultMenu_ = 0;
+	}
 }
 
 int GameScreen::GetInputWait() const {
@@ -77,9 +77,11 @@ int GameScreen::GetInputWait() const {
 }
 
 void GameScreen::Update(const char* keys, const char* preKeys) {
-
 	if (type_ == Type::Title) {
 		UpdateTitle(keys, preKeys);
+	}
+	else if (type_ == Type::GameClear || type_ == Type::GameOver) {
+		UpdateResult(keys, preKeys);
 	}
 
 	if (timer_ < GetInputWait()) {
@@ -97,15 +99,12 @@ void GameScreen::UpdateTitle(
 	const char* keys,
 	const char* preKeys
 ) {
-
 	// ----------------------------
 	// タイトルアニメーション
 	// ----------------------------
-
 	titleAnimationTimer_++;
 
 	if (titleAnimationTimer_ >= kTitleInterval) {
-
 		titleAnimationTimer_ = 0;
 		titleAnimationFrame_++;
 
@@ -118,36 +117,29 @@ void GameScreen::UpdateTitle(
 	// ----------------------------
 	// メニューの選択
 	// ----------------------------
-
 	if ((keys[DIK_UP] && !preKeys[DIK_UP]) ||
 		(keys[DIK_W] && !preKeys[DIK_W])) {
-
 		selectedMenu_ = 0;
 	}
 
 	if ((keys[DIK_DOWN] && !preKeys[DIK_DOWN]) ||
 		(keys[DIK_S] && !preKeys[DIK_S])) {
-
 		selectedMenu_ = 1;
 	}
 
 	// ----------------------------
 	// メニューの移動と透明度
 	// ----------------------------
-
 	for (int i = 0; i < 2; i++) {
-
 		float targetX;
 		float targetAlpha;
 
 		if (i == selectedMenu_) {
-
 			// 選択中
 			targetX = 1920.0f - kMenuWidth;
 			targetAlpha = 1.0f;
 		}
 		else {
-
 			// 未選択
 			targetX = 1920.0f - kMenuWidth / 2.0f;
 			targetAlpha = 0.4f;
@@ -163,8 +155,19 @@ void GameScreen::UpdateTitle(
 	}
 }
 
-void GameScreen::Draw() const {
+void GameScreen::UpdateResult(const char* keys, const char* preKeys) {
+	if ((keys[DIK_UP] && !preKeys[DIK_UP]) ||
+		(keys[DIK_W] && !preKeys[DIK_W])) {
+		selectedResultMenu_ = 0;
+	}
 
+	if ((keys[DIK_DOWN] && !preKeys[DIK_DOWN]) ||
+		(keys[DIK_S] && !preKeys[DIK_S])) {
+		selectedResultMenu_ = 1;
+	}
+}
+
+void GameScreen::Draw() const {
 	// タイトル専用の描画
 	if (type_ == Type::Title) {
 		DrawTitle();
@@ -193,30 +196,20 @@ void GameScreen::Draw() const {
 		break;
 	}
 
-	if (texture != -1) {
-		// 1920x1080の画像を画面左上から等倍で表示
-		Novice::DrawSprite(0, 0, texture, 1.0f, 1.0f,0.0f, 0xFFFFFFFF);
-	} else {
-		DrawTemporaryScreen(temporaryTitle, backgroundColor);
-	}
+	DrawResult(texture, temporaryTitle, backgroundColor);
 }
 
 void GameScreen::DrawTitle() const {
-
 	// ----------------------------
 	// 背景アニメーション
 	// ----------------------------
-
-	// 使用するスプライトシート
 	int textureIndex =
 		titleAnimationFrame_ / kTitleFrames;
 
-	// シート内のコマ番号
 	int frame =
 		titleAnimationFrame_ % kTitleFrames;
 
 	Novice::DrawQuad(
-
 		0, 0,
 		1920, 0,
 		0, 1080,
@@ -235,11 +228,8 @@ void GameScreen::DrawTitle() const {
 	// ----------------------------
 	// メニューの描画
 	// ----------------------------
-
 	for (int i = 0; i < 2; i++) {
-
 		int x = static_cast<int>(menuX_[i]);
-
 		int y = 640 + i * 210;
 
 		unsigned int color =
@@ -258,4 +248,45 @@ void GameScreen::DrawTitle() const {
 			color
 		);
 	}
+}
+
+void GameScreen::DrawResult(int texture, const char* temporaryTitle, unsigned int backgroundColor) const {
+	if (texture != -1) {
+		Novice::DrawSprite(0, 0, texture, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
+	}
+	else {
+		DrawTemporaryBackground(temporaryTitle, backgroundColor);
+	}
+
+	const char* labels[2] = {
+		"RETRY",
+		"BACK TO TITLE"
+	};
+
+	const int boxWidth = 460;
+	const int boxHeight = 84;
+	const int boxX = kScreenWidth / 2 - boxWidth / 2;
+	const int startY = 520;
+	const int spacingY = 120;
+
+	for (int i = 0; i < 2; ++i) {
+		bool isSelected = (selectedResultMenu_ == i);
+		int y = startY + i * spacingY;
+
+		unsigned int boxColor = isSelected ? 0xFFFFFFFF : 0x202020CC;
+		unsigned int borderColor = isSelected ? 0xFFE040FF : 0x888888FF;
+
+		Novice::DrawBox(boxX, y, boxWidth, boxHeight, 0.0f, boxColor, kFillModeSolid);
+		Novice::DrawBox(boxX, y, boxWidth, boxHeight, 0.0f, borderColor, kFillModeWireFrame);
+
+		Novice::ScreenPrintf(
+			boxX + 40,
+			y + 32,
+			"%s %s",
+			isSelected ? ">" : " ",
+			labels[i]
+		);
+	}
+
+	Novice::ScreenPrintf(kScreenWidth / 2 - 220, 800, "W/S or UP/DOWN : SELECT   SPACE/ENTER : DECIDE");
 }

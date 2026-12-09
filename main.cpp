@@ -412,8 +412,14 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			screen.Update(keys, preKeys);
 			screen.Draw();
 			if (screen.IsDecided()) {
-				screen.Start(GameScreen::Type::Title);
-				scene = Scene::Title;
+				if (screen.GetResultChoice() == GameScreen::ResultChoice::Retry) {
+					StartMainPlay(map, player, boss, enemies, spawnedEnemyPhase, previousShiftCount);
+					scene = Scene::Play;
+				}
+				else {
+					screen.Start(GameScreen::Type::Title);
+					scene = Scene::Title;
+				}
 			}
 			break;
 		}
