@@ -1574,19 +1574,6 @@ void Boss::Draw() {
 		Novice::SetBlendMode(kBlendModeNormal);
 	}
 
-	// ワープ演出：移動元では輪が縮み、移動先では輪が広がる
-	if (warpEffectTimer_ > 0) {
-		float rate = static_cast<float>(warpEffectTimer_) / static_cast<float>(kWarpEffectFrames);
-		int fromR = static_cast<int>(width_ * 0.7f * rate);
-		int toR = static_cast<int>(width_ * (0.5f + 0.6f * (1.0f - rate)));
-		unsigned int ringColor = 0xCC66FF00u | static_cast<unsigned int>(255.0f * rate);
-
-		ScreenShake::DrawEllipse(static_cast<int>(warpFromX_), static_cast<int>(warpFromY_),
-			fromR, fromR, 0.0f, ringColor, kFillModeSolid);
-		ScreenShake::DrawEllipse(static_cast<int>(x_ + width_ / 2.0f), static_cast<int>(y_ + height_ / 2.0f),
-			toR, toR, 0.0f, ringColor, kFillModeWireFrame);
-	}
-
 	if (hasBarrier_) {
 
 		// バリアの大きさ
@@ -2048,7 +2035,27 @@ void Boss::UpdateStrikes(Player& player) {
 		st.timer++;
 
 		// 予測円が満ちた瞬間だけダメージ判定
+// 爆発した瞬間
 		if (st.timer == st.warnFrames) {
+
+			// 爆発の煙を生成
+			SpawnHazardParticles(st.x, st.y, true);
+
+			// 周囲にも煙を生成
+			for (int j = 0; j < 4; j++) {
+
+				float angle = j * kPi / 2.0f;
+
+				float smokeX = st.x + cosf(angle) * 60.0f;
+				float smokeY = st.y + sinf(angle) * 60.0f;
+
+				SpawnHazardParticles(smokeX, smokeY, true);
+			}
+
+			// 爆発時の画面シェイク
+			ScreenShake::Start(12.0f, 18);
+
+			// ↓ここから下は既存のダメージ判定
 			float closestX = (std::max)(player.GetX(), (std::min)(st.x, player.GetX() + player.GetWidth()));
 			float closestY = (std::max)(player.GetY(), (std::min)(st.y, player.GetY() + player.GetHeight()));
 			float dx = st.x - closestX;
@@ -2474,43 +2481,57 @@ void Boss::DrawSpikes() const {
 }
 
 void Boss::DrawStrikes() const {
+
 	for (int i = 0; i < kMaxStrikes; i++) {
+
 		const Strike& st = strikes_[i];
+
 		if (!st.isActive) {
 			continue;
 		}
 
-		int cx = static_cast<int>(st.x);
-		int cy = static_cast<int>(st.y);
-		int R = static_cast<int>(kStrikeRadius);
-
-		if (st.timer < st.warnFrames) {
-			float p = static_cast<float>(st.timer) / static_cast<float>((std::max)(1, st.warnFrames));
-
-			// 爆発直前は点滅を速くして知らせる
-			bool urgent = (st.warnFrames - st.timer) <= 15;
-			bool blink = urgent && ((st.timer / 3) % 2 == 0);
-
-			// 範囲の外周（予測線）
-			ScreenShake::DrawEllipse(cx, cy, R, R, 0.0f,
-				blink ? 0xFFAAAAFF : 0xFF0000CC, kFillModeWireFrame);
-
-			// 十字の予測線
-			int len = R + 24;
-			ScreenShake::DrawLine(cx - len, cy, cx + len, cy, 0xFF0000AA);
-			ScreenShake::DrawLine(cx, cy - len, cx, cy + len, 0xFF0000AA);
-
-			// 内側から満ちていく円（満ちきった瞬間に爆発）
-			int r = static_cast<int>(R * p);
-			ScreenShake::DrawEllipse(cx, cy, r, r, 0.0f,
-				blink ? 0xFF666688 : 0xFF000055, kFillModeSolid);
-		} else {
-			// 爆発
-			float p = static_cast<float>(st.timer - st.warnFrames) / static_cast<float>(kStrikeBlastFrames);
-			int r = static_cast<int>(R * (1.0f + 0.15f * p));
-			unsigned int alpha = static_cast<unsigned int>(200.0f * (1.0f - p));
-			ScreenShake::DrawEllipse(cx, cy, r, r, 0.0f, 0xFF880000u | alpha, kFillModeSolid);
+		// 爆発後は予告を描画しない
+		if (st.timer >= st.warnFrames) {
+			continue;
 		}
+
+		// 爆発までの進行度
+		float t = static_cast<float>(st.timer) /
+			static_cast<float>(st.warnFrames);
+
+		// 爆発が近づくほど点滅を速くする
+		float phase = 6.283185f *
+			(t * 2.0f + t * t * 4.0f);
+
+		// 透明度
+		float alpha = 0.15f + 0.85f *
+			(sinf(phase) * 0.5f + 0.5f);
+
+		unsigned int color =
+			0xFFFFFF00u |
+			static_cast<unsigned int>(alpha * 255.0f);
+
+		// 予告画像のサイズ
+		float size = kStrikeRadius * 2.0f;
+
+		// 爆発地点を中心に描画
+		int left = static_cast<int>(st.x - size / 2.0f);
+		int right = static_cast<int>(st.x + size / 2.0f);
+		int top = static_cast<int>(st.y - size / 2.0f);
+		int bottom = static_cast<int>(st.y + size / 2.0f);
+
+		ScreenShake::DrawQuad(
+			left, top,
+			right, top,
+			left, bottom,
+			right, bottom,
+
+			0, 0,
+			100, 100,
+
+			spikeWarningTexture_,
+			color
+		);
 	}
 }
 
@@ -2528,12 +2549,6 @@ void Boss::DrawBombs() const {
 		int cx = static_cast<int>(bomb.x);
 		int cy = static_cast<int>(bomb.y);
 		int r = static_cast<int>(bomb.radius);
-
-		if (bomb.timer < 120) {
-			// 爆発範囲の予告
-			ScreenShake::DrawEllipse(cx, cy, static_cast<int>(kExplosionRadius), static_cast<int>(kExplosionRadius),
-				0.0f, 0xFF000044, kFillModeWireFrame);
-		}
 
 		// 爆弾の画像描画
 		ScreenShake::DrawQuad(
@@ -2574,14 +2589,6 @@ void Boss::DrawExplosions() const {
 		if (!ex.isActive) {
 			continue;
 		}
-
-		float p = static_cast<float>(ex.timer) / static_cast<float>(kExplosionFrames);
-		int r = static_cast<int>(kExplosionRadius * (0.3f + 0.7f * p));
-		unsigned int alpha = static_cast<unsigned int>(170.0f * (1.0f - p));
-		// 仮の加算発光。専用素材が来たらここを DrawQuad に変更
-		Novice::SetBlendMode(kBlendModeAdd);
-		ScreenShake::DrawEllipse(static_cast<int>(ex.x), static_cast<int>(ex.y), r, r, 0.0f, 0xFF880000u | (alpha / 2), kFillModeSolid);
-		Novice::SetBlendMode(kBlendModeNormal);
 	}
 }
 
