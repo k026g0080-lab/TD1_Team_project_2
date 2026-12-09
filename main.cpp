@@ -219,9 +219,12 @@ void StartMainPlay(Map& map, Player& player, Boss& boss, Enemy enemies[], int& s
 int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	Novice::Initialize(kWindowTitle, 1920, 1080);
 	Novice::SetMouseCursorVisibility(0);
+  
+// BGMの初期化
+Sound::Initialize();
 
-	// 効果音の読み込み
-	SE::Initialize();
+// 効果音の初期化
+SE::Initialize();
 
 	std::srand(static_cast<unsigned int>(std::time(nullptr)));
 
@@ -391,10 +394,13 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				if (boss.ConsumeMapChangeRequest()) {
 					if (boss.HasBarrier()) {
 						map.SetWeaknessMap(boss.GetBarrierPhase());
-					} else {
+					}
+					else {
 						map.SetPhaseMap(boss.GetHpPhase());
 					}
-					player.WarpToLeftSafePosition(map, 180.0f, player.GetY());
+					if (!player.IsDead()) {
+						player.WarpToLeftSafePosition(map, 180.0f, player.GetY());
+					}
 					boss.NotifyMapChanged(map);
 				}
 
@@ -533,7 +539,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			// ==========================================
 			// ゲームオーバー演出
 			// ==========================================
-
+			
 			// 倒れてから2秒経過したら演出開始
 			if (!isClearStarted &&
 				player.IsDead() &&
@@ -544,6 +550,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				isGameOverStarted = true;
 
 				screen.StartGameOver();
+        
+        SE::Play(SE::GameOver);
 			}
 
 			// ゲームオーバー演出の更新
@@ -564,14 +572,15 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			// ==========================================
 			// クリア画面の開始
 			// ==========================================
-
+			
 			// ボスが爆散してから4秒経過
 			if (ClearEffect::CanShowResult() &&
 				!isClearResultStarted) {
 
 				isClearResultStarted = true;
 
-				screen.StartGameClear();
+        screen.StartGameClear();
+        SE::Play(SE::GameClear);
 			}
 
 			// ==========================================
@@ -715,17 +724,12 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 						screen.Start(GameScreen::Type::Title);
 
-						if (!boss.IsAlive()) {
-							screen.Start(GameScreen::Type::GameClear);
-							SE::Play(SE::GameClear);
-							scene = Scene::GameClear;
-						} else if (player.IsDead()) {
-							screen.Start(GameScreen::Type::GameOver);
-							SE::Play(SE::GameOver);
-							scene = Scene::GameOver;
-						}
+						scene = Scene::Title;
+					}
+				}
+			}
 
-						break;
+			break;
 
 		case Scene::GameClear:
 		case Scene::GameOver:
@@ -754,6 +758,3 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				Novice::Finalize();
 				return 0;
 			}
-		}
-	}
-}
