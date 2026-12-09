@@ -1,6 +1,7 @@
 #include "enemy.h"
 #include <Novice.h>
 #include "Effect.h"
+#include "ScreenShake.h"
 #include <cmath>
 #include <algorithm>
 #include <cstdlib>

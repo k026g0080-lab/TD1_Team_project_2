@@ -1,5 +1,6 @@
 #include "map.h"
 #include <Novice.h>
+#include "ScreenShake.h"
 #include <algorithm>
 #include <cmath>
 
@@ -319,7 +320,7 @@ void Map::Update() {
 void Map::Draw() const {
 
 	// 壁の背景（奥）
-	Novice::DrawSprite(
+	ScreenShake::DrawSprite(
 		0, 0,
 		backgroundTexture_,
 		1.0f, 1.0f,
@@ -344,7 +345,7 @@ void Map::Draw() const {
 		}
 
 		if (wallTexture >= 0) {
-			Novice::DrawSprite(
+			ScreenShake::DrawSprite(
 				0, 0,
 				wallTexture,
 				1.0f, 1.0f,
@@ -355,7 +356,7 @@ void Map::Draw() const {
 	}
 
 	// 床の背景（手前）
-	Novice::DrawSprite(
+	ScreenShake::DrawSprite(
 		0, 0,
 		floorTexture_,
 		1.0f, 1.0f,
@@ -399,19 +400,19 @@ void Map::Draw() const {
 				}
 
 				// ステージ内部の障害物は描画する
-				Novice::DrawBox(x, y, kMapChipSize, kMapChipSize,
+				ScreenShake::DrawBox(x, y, kMapChipSize, kMapChipSize,
 					0.0f, wallColor, kFillModeSolid);
 
-				Novice::DrawBox(x, y, kMapChipSize, kMapChipSize,
+				ScreenShake::DrawBox(x, y, kMapChipSize, kMapChipSize,
 					0.0f, 0x99BBDDFF, kFillModeWireFrame);
 			}
 			else if (tiles_[r][c] == 2) {
-				Novice::DrawBox(x + 8, y + 8, kMapChipSize - 16, kMapChipSize - 16, 0.0f, 0xFFAA0044, kFillModeSolid);
-				Novice::DrawBox(x + 4, y + 4, kMapChipSize - 8, kMapChipSize - 8, 0.0f, 0xFFDD00FF, kFillModeWireFrame);
+				ScreenShake::DrawBox(x + 8, y + 8, kMapChipSize - 16, kMapChipSize - 16, 0.0f, 0xFFAA0044, kFillModeSolid);
+				ScreenShake::DrawBox(x + 4, y + 4, kMapChipSize - 8, kMapChipSize - 8, 0.0f, 0xFFDD00FF, kFillModeWireFrame);
 			}
 			else if (tiles_[r][c] == 3) {
-				Novice::DrawBox(x + 8, y + 8, kMapChipSize - 16, kMapChipSize - 16, 0.0f, 0x00DDFF88, kFillModeSolid);
-				Novice::DrawBox(x + 4, y + 4, kMapChipSize - 8, kMapChipSize - 8, 0.0f, 0x66FFFFCC, kFillModeWireFrame);
+				ScreenShake::DrawBox(x + 8, y + 8, kMapChipSize - 16, kMapChipSize - 16, 0.0f, 0x00DDFF88, kFillModeSolid);
+				ScreenShake::DrawBox(x + 4, y + 4, kMapChipSize - 8, kMapChipSize - 8, 0.0f, 0x66FFFFCC, kFillModeWireFrame);
 			}
 		}
 	}

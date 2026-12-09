@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include "ScreenShake.h"
 
 namespace HitEffect {
 
@@ -150,7 +151,7 @@ namespace HitEffect {
             int top = static_cast<int>(effect.y - halfSize);
             int bottom = static_cast<int>(effect.y + halfSize);
 
-            Novice::DrawQuad(
+            ScreenShake::DrawQuad(
                 left, top,
                 right, top,
                 left, bottom,
@@ -262,7 +263,7 @@ namespace DeathEffect {
             int top = static_cast<int>(effect.y - halfSize);
             int bottom = static_cast<int>(effect.y + halfSize);
 
-            Novice::DrawQuad(
+            ScreenShake::DrawQuad(
                 left, top,
                 right, top,
                 left, bottom,
@@ -504,7 +505,7 @@ namespace SmokeEffect {
                 continue;
             }
 
-            Novice::DrawQuad(
+            ScreenShake::DrawQuad(
                 static_cast<int>(ltX),
                 static_cast<int>(ltY),
 

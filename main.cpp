@@ -5,13 +5,14 @@
 #include "enemy.h"
 #include "screen.h"
 #include "Effect.h"
+#include "ScreenShake.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 
-const char kWindowTitle[] = "タイトル";
+const char kWindowTitle[] = "跳射軌道";
 const int kMaxEnemies = 8;
 // 弱点フェーズごとの雑魚敵の数（0:なし, 1:HP75%, 2:HP50%, 3:HP25%）
 const int kEnemyCountByPhase[4] = { 0, 3, 5, 8 };
@@ -288,6 +289,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			Effect::Update();
 
 			player.Update(keys, preKeys, map, enemies, kMaxEnemies);
+			ScreenShake::Update();
 			map.Update();
 
 			// R キーでチュートリアルをスキップして本編へ移行
@@ -332,6 +334,22 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		}
 
 		case Scene::Play:
+
+			// 画面シェイクの更新
+			ScreenShake::Update();
+
+			map.Draw();
+			player.Draw();
+
+			for (int i = 0; i < kMaxEnemies; i++) {
+				enemies[i].Draw();
+			}
+
+			boss.Draw();
+
+			Effect::Draw();
+
+			player.DrawMousePointer();
 
 			Effect::Update();
 

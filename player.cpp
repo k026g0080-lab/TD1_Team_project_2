@@ -2,6 +2,7 @@
 #include "enemy.h"
 #include "Effect.h"
 #include <Novice.h>
+#include "ScreenShake.h"
 #define NOMINMAX
 #include <Windows.h>
 #include <algorithm>
@@ -76,6 +77,14 @@ void Player::Initialize() {
 	// 発砲時の腕画像
 	armShotTexture_ = Novice::LoadTexture(
 		"./NoviceResources/Resources/playerArmShot.png"
+	);
+
+	hpBar_.Initialize(
+		"./NoviceResources/Resources/PlayerHPFrame.png",
+		"./NoviceResources/Resources/PlayerHPGauge.png",
+		"./NoviceResources/Resources/PlayerHPBack.png",
+		300,
+		28
 	);
 
 	armShotTimer_ = 0;
@@ -228,6 +237,10 @@ void Player::Update(
 	Enemy enemies[],
 	int enemyCount
 ) {
+
+	// HPバーの更新
+	hpBar_.Update(hp_, maxHp_);
+
 	// 発射フラグをリセット
 	for (int i = 0; i < kMaxBullets; i++) {
 		bullets_[i].isNewShot = false;
@@ -917,7 +930,7 @@ void Player::DrawArm() {
 		texture = armShotTexture_;
 	}
 
-	Novice::DrawQuad(
+	ScreenShake::DrawQuad(
 		worldX[0], worldY[0],
 		worldX[1], worldY[1],
 		worldX[2], worldY[2],
@@ -1011,7 +1024,7 @@ void Player::Draw() {
 		DrawArm();
 
 		// プレイヤー本体を描画
-		Novice::DrawQuad(
+		ScreenShake::DrawQuad(
 			left, top,
 			right, top,
 			left, bottom,
@@ -1064,7 +1077,7 @@ void Player::Draw() {
 			int rightBottomX = static_cast<int>(segment.endX - normalX * halfWidth);
 			int rightBottomY = static_cast<int>(segment.endY - normalY * halfWidth);
 
-			Novice::DrawQuad(
+			ScreenShake::DrawQuad(
 				leftTopX, leftTopY,
 				rightTopX, rightTopY,
 				leftBottomX, leftBottomY,
@@ -1078,47 +1091,8 @@ void Player::Draw() {
 		}
 	}
 
-	int hpBarX = 50;
-	int hpBarY = 50;
-	int hpBarWidth = 300;
-	int hpBarHeight = 30;
-	float hpRate = (maxHp_ > 0) ? (static_cast<float>(hp_) / static_cast<float>(maxHp_)) : 0.0f;
-
-	Novice::DrawBox(
-		hpBarX,
-		hpBarY,
-		hpBarWidth,
-		hpBarHeight,
-		0.0f,
-		0x333333FF,
-		kFillModeSolid
-	);
-
-	Novice::DrawBox(
-		hpBarX,
-		hpBarY,
-		static_cast<int>(hpBarWidth * hpRate),
-		hpBarHeight,
-		0.0f,
-		0x44DD44FF,
-		kFillModeSolid
-	);
-
-	Novice::DrawBox(
-		hpBarX,
-		hpBarY,
-		hpBarWidth,
-		hpBarHeight,
-		0.0f,
-		WHITE,
-		kFillModeWireFrame
-	);
-
-	Novice::ScreenPrintf(
-		hpBarX,
-		hpBarY - 25,
-		"HP : %d / %d", hp_, maxHp_
-	);
+	// プレイヤーHPバー
+	hpBar_.Draw(200, 40);
 }
 
 // マウスポインターの描画
