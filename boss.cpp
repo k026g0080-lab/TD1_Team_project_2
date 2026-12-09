@@ -1574,30 +1574,17 @@ void Boss::Draw() {
 		Novice::SetBlendMode(kBlendModeNormal);
 	}
 
-	// ワープ演出：移動元では輪が縮み、移動先では輪が広がる
-	if (warpEffectTimer_ > 0) {
-		float rate = static_cast<float>(warpEffectTimer_) / static_cast<float>(kWarpEffectFrames);
-		int fromR = static_cast<int>(width_ * 0.7f * rate);
-		int toR = static_cast<int>(width_ * (0.5f + 0.6f * (1.0f - rate)));
-		unsigned int ringColor = 0xCC66FF00u | static_cast<unsigned int>(255.0f * rate);
-
-		ScreenShake::DrawEllipse(static_cast<int>(warpFromX_), static_cast<int>(warpFromY_),
-			fromR, fromR, 0.0f, ringColor, kFillModeSolid);
-		ScreenShake::DrawEllipse(static_cast<int>(x_ + width_ / 2.0f), static_cast<int>(y_ + height_ / 2.0f),
-			toR, toR, 0.0f, ringColor, kFillModeWireFrame);
-	}
-
-	if (hasBarrier_) {
+if (hasBarrier_) {
 
 		// バリアの大きさ
 		const float pad = barrierPadding_ +
 			static_cast<float>(barrierPhase_ - 1) * 6.0f;
 
-    // 最大透明度を反映
-	unsigned int alpha =
-		static_cast<unsigned int>(
-			barrierAlpha_ * 255.0f
-			);
+// バリアの透明度を反映
+unsigned int alpha =
+    static_cast<unsigned int>(
+        barrierAlpha_ * 255.0f
+    );
 
 		unsigned int barrierColor = 0xFFFFFF00u | alpha;
 
@@ -2274,8 +2261,8 @@ void Boss::DrawBeamEffects() const {
 			float startOffset =
 				sweepFromAbove_ ? kBeamSweepOffset : -kBeamSweepOffset;
 
-			angle += startOffset;
-		}
+angle += startOffset;
+}
 
 		// 予告線の終点
 		float endX = startX + cosf(angle) * kBeamLength;
@@ -2535,36 +2522,29 @@ void Boss::DrawBombs() const {
 				0.0f, 0xFF000044, kFillModeWireFrame);
 		}
 
-		// 爆弾の画像描画
-		ScreenShake::DrawQuad(
-			cx - r, cy - r,
-			cx + r, cy - r,
-			cx - r, cy + r,
-			cx + r, cy + r,
-			0, 0,
-			80, 80,
-			bombTexture_,
-			WHITE
-		);
+ScreenShake::DrawQuad(
+    cx-r, cy-r,
+    cx+r, cy-r,
+    cx-r, cy+r,
+    cx+r, cy+r,
+    0, 0, 80, 80,
+    bombTexture_, WHITE
+);
 
-		// 爆発前の点滅演出
-		if (blink) {
+if (blink) {
+    Novice::SetBlendMode(kBlendModeAdd);
 
-			Novice::SetBlendMode(kBlendModeAdd);
+    ScreenShake::DrawQuad(
+        cx-r, cy-r,
+        cx+r, cy-r,
+        cx-r, cy+r,
+        cx+r, cy+r,
+        0, 0, 80, 80,
+        bombTexture_, WHITE
+    );
 
-			ScreenShake::DrawQuad(
-				cx - r, cy - r,
-				cx + r, cy - r,
-				cx - r, cy + r,
-				cx + r, cy + r,
-				0, 0,
-				80, 80,
-				bombTexture_,
-				WHITE
-			);
-
-			Novice::SetBlendMode(kBlendModeNormal);
-		}
+    Novice::SetBlendMode(kBlendModeNormal);
+}
 	}
 }
 
