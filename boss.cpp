@@ -134,7 +134,7 @@ namespace {
 		}
 		float nx = -dy / len * thickness * 0.5f;
 		float ny = dx / len * thickness * 0.5f;
-		Novice::DrawQuad(
+		ScreenShake::DrawQuad(
 			static_cast<int>(x1 + nx), static_cast<int>(y1 + ny),
 			static_cast<int>(x2 + nx), static_cast<int>(y2 + ny),
 			static_cast<int>(x1 - nx), static_cast<int>(y1 - ny),
@@ -1299,7 +1299,7 @@ void Boss::Draw() {
 			continue;
 		}
 
-		Novice::DrawQuad(
+		ScreenShake::DrawQuad(
 			static_cast<int>(bullet.x - bullet.radius),
 			static_cast<int>(bullet.y - bullet.radius),
 
@@ -1431,7 +1431,7 @@ void Boss::Draw() {
 	unsigned int color = WHITE;
 
 	// ボスの画像描画
-	Novice::DrawQuad(
+	ScreenShake::DrawQuad(
 		left, top,
 		right, top,
 		left, bottom,
@@ -1460,7 +1460,7 @@ void Boss::Draw() {
 		// 重ねて描画することで発光を強める
 		for (int i = 0; i < 8; i++) {
 
-			Novice::DrawQuad(
+			ScreenShake::DrawQuad(
 				left, top,
 				right, top,
 				left, bottom,
@@ -1483,7 +1483,7 @@ void Boss::Draw() {
 
 		Novice::SetBlendMode(kBlendModeAdd);
 
-		Novice::DrawQuad(
+		ScreenShake::DrawQuad(
 			left, top,
 			right, top,
 			left, bottom,
@@ -1506,9 +1506,9 @@ void Boss::Draw() {
 		int toR = static_cast<int>(width_ * (0.5f + 0.6f * (1.0f - rate)));
 		unsigned int ringColor = 0xCC66FF00u | static_cast<unsigned int>(255.0f * rate);
 
-		Novice::DrawEllipse(static_cast<int>(warpFromX_), static_cast<int>(warpFromY_),
+		ScreenShake::DrawEllipse(static_cast<int>(warpFromX_), static_cast<int>(warpFromY_),
 			fromR, fromR, 0.0f, ringColor, kFillModeSolid);
-		Novice::DrawEllipse(static_cast<int>(x_ + width_ / 2.0f), static_cast<int>(y_ + height_ / 2.0f),
+		ScreenShake::DrawEllipse(static_cast<int>(x_ + width_ / 2.0f), static_cast<int>(y_ + height_ / 2.0f),
 			toR, toR, 0.0f, ringColor, kFillModeWireFrame);
 	}
 
@@ -1555,7 +1555,7 @@ void Boss::Draw() {
 		float rbY = centerY + halfW * s + halfH * c;
 
 		// 回転したバリア画像
-		Novice::DrawQuad(
+		ScreenShake::DrawQuad(
 			static_cast<int>(ltX), static_cast<int>(ltY),
 			static_cast<int>(rtX), static_cast<int>(rtY),
 			static_cast<int>(lbX), static_cast<int>(lbY),
@@ -1574,7 +1574,7 @@ void Boss::Draw() {
 				continue;
 			}
 
-			Novice::DrawQuad(
+			ScreenShake::DrawQuad(
 				static_cast<int>(spot.x),
 				static_cast<int>(spot.y),
 
@@ -1604,8 +1604,8 @@ void Boss::Draw() {
 			weakRatio = (std::max)(0.0f, (std::min)(1.0f, weakRatio));
 			int curWeakW = static_cast<int>(static_cast<float>(weakBarW) * weakRatio);
 
-			Novice::DrawBox(weakBarX - 2, weakBarY - 2, weakBarW + 4, weakBarH + 4, 0.0f, BLACK, kFillModeSolid);
-			Novice::DrawBox(weakBarX, weakBarY, curWeakW, weakBarH, 0.0f, 0xFFAA00FF, kFillModeSolid);
+			ScreenShake::DrawBox(weakBarX - 2, weakBarY - 2, weakBarW + 4, weakBarH + 4, 0.0f, BLACK, kFillModeSolid);
+			ScreenShake::DrawBox(weakBarX, weakBarY, curWeakW, weakBarH, 0.0f, 0xFFAA00FF, kFillModeSolid);
 		}
 
 		Novice::ScreenPrintf(
@@ -2211,7 +2211,7 @@ void Boss::DrawBeamEffects() const {
 		float ny = cosf(angle) * beamHeight_ / 2.0f;
 
 		// 予告画像の描画
-		Novice::DrawQuad(
+		ScreenShake::DrawQuad(
 			static_cast<int>(startX + nx),
 			static_cast<int>(centerY + ny),
 
@@ -2302,7 +2302,7 @@ void Boss::DrawBeamEffects() const {
 		float ny = cosf(angle) * halfWidth;
 
 		// 右から左向きの画像として描画
-		Novice::DrawQuad(
+		ScreenShake::DrawQuad(
 			static_cast<int>(endX + nx),
 			static_cast<int>(endY + ny),
 
@@ -2360,7 +2360,7 @@ void Boss::DrawSpikes() const {
 			float top = spike.groundY - 100.0f;
 			float bottom = spike.groundY;
 
-			Novice::DrawQuad(
+			ScreenShake::DrawQuad(
 				static_cast<int>(yleft),
 				static_cast<int>(top),
 
@@ -2390,7 +2390,7 @@ void Boss::DrawSpikes() const {
 
 		// 下に引っ込む時は画像を床面で切り取る
 		int srcH = (std::max)(1, static_cast<int>(160.0f * h / kSpikeHeight));
-		Novice::DrawQuad(static_cast<int>(left), static_cast<int>(spike.groundY-h),
+		ScreenShake::DrawQuad(static_cast<int>(left), static_cast<int>(spike.groundY-h),
 			static_cast<int>(left+kSpikeWidth), static_cast<int>(spike.groundY-h),
 			static_cast<int>(left), static_cast<int>(spike.groundY),
 			static_cast<int>(left+kSpikeWidth), static_cast<int>(spike.groundY),
@@ -2417,24 +2417,24 @@ void Boss::DrawStrikes() const {
 			bool blink = urgent && ((st.timer / 3) % 2 == 0);
 
 			// 範囲の外周（予測線）
-			Novice::DrawEllipse(cx, cy, R, R, 0.0f,
+			ScreenShake::DrawEllipse(cx, cy, R, R, 0.0f,
 				blink ? 0xFFAAAAFF : 0xFF0000CC, kFillModeWireFrame);
 
 			// 十字の予測線
 			int len = R + 24;
-			Novice::DrawLine(cx - len, cy, cx + len, cy, 0xFF0000AA);
-			Novice::DrawLine(cx, cy - len, cx, cy + len, 0xFF0000AA);
+			ScreenShake::DrawLine(cx - len, cy, cx + len, cy, 0xFF0000AA);
+			ScreenShake::DrawLine(cx, cy - len, cx, cy + len, 0xFF0000AA);
 
 			// 内側から満ちていく円（満ちきった瞬間に爆発）
 			int r = static_cast<int>(R * p);
-			Novice::DrawEllipse(cx, cy, r, r, 0.0f,
+			ScreenShake::DrawEllipse(cx, cy, r, r, 0.0f,
 				blink ? 0xFF666688 : 0xFF000055, kFillModeSolid);
 		} else {
 			// 爆発
 			float p = static_cast<float>(st.timer - st.warnFrames) / static_cast<float>(kStrikeBlastFrames);
 			int r = static_cast<int>(R * (1.0f + 0.15f * p));
 			unsigned int alpha = static_cast<unsigned int>(200.0f * (1.0f - p));
-			Novice::DrawEllipse(cx, cy, r, r, 0.0f, 0xFF880000u | alpha, kFillModeSolid);
+			ScreenShake::DrawEllipse(cx, cy, r, r, 0.0f, 0xFF880000u | alpha, kFillModeSolid);
 		}
 	}
 }
@@ -2456,22 +2456,40 @@ void Boss::DrawBombs() const {
 
 		if (bomb.timer < 120) {
 			// 爆発範囲の予告
-			Novice::DrawEllipse(cx, cy, static_cast<int>(kExplosionRadius), static_cast<int>(kExplosionRadius),
+			ScreenShake::DrawEllipse(cx, cy, static_cast<int>(kExplosionRadius), static_cast<int>(kExplosionRadius),
 				0.0f, 0xFF000044, kFillModeWireFrame);
 		}
 
-		Novice::DrawEllipse(cx, cy, r, r, 0.0f, blink ? WHITE : 0xFF6600FF, kFillModeSolid);
-		Novice::DrawEllipse(cx, cy, r / 2, r / 2, 0.0f, 0x661100FF, kFillModeSolid);
-		Novice::DrawEllipse(cx, cy, r, r, 0.0f, RED, kFillModeWireFrame);
-		Novice::ScreenPrintf(cx - 4, cy - 8, "%d", bomb.timer / 60 + 1);
+		// 爆弾の画像描画
+		ScreenShake::DrawQuad(
+			cx - r, cy - r,
+			cx + r, cy - r,
+			cx - r, cy + r,
+			cx + r, cy + r,
+			0, 0,
+			80, 80,
+			bombTexture_,
+			WHITE
+		);
 
-		// 残り耐久（ビームを何発当てれば壊れるか）
-		int barW = r * 2;
-		int barX = cx - r;
-		int barY = cy + r + 6;
-		float hpRate = static_cast<float>((std::max)(0, bomb.hp)) / static_cast<float>(kBombHp);
-		Novice::DrawBox(barX - 1, barY - 1, barW + 2, 8, 0.0f, BLACK, kFillModeSolid);
-		Novice::DrawBox(barX, barY, static_cast<int>(barW * hpRate), 6, 0.0f, 0x44DDFFFF, kFillModeSolid);
+		// 爆発前の点滅演出
+		if (blink) {
+
+			Novice::SetBlendMode(kBlendModeAdd);
+
+			ScreenShake::DrawQuad(
+				cx - r, cy - r,
+				cx + r, cy - r,
+				cx - r, cy + r,
+				cx + r, cy + r,
+				0, 0,
+				80, 80,
+				bombTexture_,
+				WHITE
+			);
+
+			Novice::SetBlendMode(kBlendModeNormal);
+		}
 	}
 }
 
@@ -2487,7 +2505,7 @@ void Boss::DrawExplosions() const {
 		unsigned int alpha = static_cast<unsigned int>(170.0f * (1.0f - p));
 		// 仮の加算発光。専用素材が来たらここを DrawQuad に変更
 		Novice::SetBlendMode(kBlendModeAdd);
-		Novice::DrawEllipse(static_cast<int>(ex.x), static_cast<int>(ex.y), r, r, 0.0f, 0xFF880000u | (alpha / 2), kFillModeSolid);
+		ScreenShake::DrawEllipse(static_cast<int>(ex.x), static_cast<int>(ex.y), r, r, 0.0f, 0xFF880000u | (alpha / 2), kFillModeSolid);
 		Novice::SetBlendMode(kBlendModeNormal);
 	}
 }
@@ -2533,13 +2551,13 @@ void Boss::DrawHazardParticles() const {
 		float rate = static_cast<float>(p.life)/p.maxLife;
 		if (!p.smoke) {
 			unsigned int color = 0x776A6200u | static_cast<unsigned int>(255*rate);
-			Novice::DrawBox(static_cast<int>(p.x-p.size/2), static_cast<int>(p.y-p.size/2),
+			ScreenShake::DrawBox(static_cast<int>(p.x-p.size/2), static_cast<int>(p.y-p.size/2),
 				static_cast<int>(p.size), static_cast<int>(p.size), p.angle, color, kFillModeSolid);
 			continue;
 		}
 		float c = cosf(p.angle)*p.size/2, d = sinf(p.angle)*p.size/2;
 		unsigned int color = 0xFFFFFF00u | static_cast<unsigned int>(65*rate);
-		Novice::DrawQuad(static_cast<int>(p.x-c+d), static_cast<int>(p.y-d-c),
+		ScreenShake::DrawQuad(static_cast<int>(p.x-c+d), static_cast<int>(p.y-d-c),
 			static_cast<int>(p.x+c+d), static_cast<int>(p.y+d-c),
 			static_cast<int>(p.x-c-d), static_cast<int>(p.y-d+c),
 			static_cast<int>(p.x+c-d), static_cast<int>(p.y+d+c),
