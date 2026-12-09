@@ -126,5 +126,8 @@
     <ClInclude Include="DeathEffect.h" />
     <ClInclude Include="HitEffect.h" />
     <ClInclude Include="Effect.h" />
+    <ClInclude Include="HPBar.h" />
+    <ClInclude Include="ScreenShake.h" />
+    <ClInclude Include="SoundEffect.h" />
   </ItemGroup>
 </Project>

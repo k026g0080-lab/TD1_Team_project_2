@@ -216,6 +216,7 @@ xcopy C:\KamataEngine\DirectXGame\Resources "$(OutDirFullPath)NoviceResources" /
     <ClInclude Include="player.h" />
     <ClInclude Include="screen.h" />
     <ClInclude Include="ScreenShake.h" />
+    <ClInclude Include="SoundEffect.h" />
     <ClInclude Include="Sound.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

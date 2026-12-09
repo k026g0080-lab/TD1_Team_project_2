@@ -407,8 +407,7 @@ void Player::Update(
 		if (pressingRight) {
 			moveX += speed_;
 		}
-	}
-	else {
+	} else {
 		moveX = static_cast<float>(lastWallJumpDirX_) * wallJumpSpeedX_;
 	}
 
@@ -427,8 +426,7 @@ void Player::Update(
 			int mapX = static_cast<int>(std::floor(rightX / kMapChipSize));
 			x_ = static_cast<float>(mapX * kMapChipSize) - width_;
 		}
-	}
-	else if (moveX < 0.0f) {
+	} else if (moveX < 0.0f) {
 		float leftX = x_;
 		if (map.IsSolidWorld(leftX, topY) ||
 			map.IsSolidWorld(leftX, midY) ||
@@ -459,8 +457,7 @@ void Player::Update(
 
 		if (touchRightWall && pressingRight) {
 			wallContact_ = 1;
-		}
-		else if (touchLeftWall && pressingLeft) {
+		} else if (touchLeftWall && pressingLeft) {
 			wallContact_ = -1;
 		}
 	}
@@ -475,14 +472,15 @@ void Player::Update(
 			isGround_ = false;
 			wallContact_ = 0;
 			wallJumpLockTimer_ = 0;
-		}
-		else if (wallContact_ != 0) {
+			SE::Play(SE::PlayerJump);
+		} else if (wallContact_ != 0) {
 			int awayDir = -wallContact_;
 			x_ = std::clamp(x_ + static_cast<float>(awayDir) * 4.0f, 0.0f, 1920.0f - width_);
 			velocityY_ = wallJumpPowerY_;
 			lastWallJumpDirX_ = awayDir;
 			wallJumpLockTimer_ = wallJumpLockDuration_;
 			wallContact_ = 0;
+			SE::Play(SE::PlayerWallJump);
 		}
 	}
 
@@ -499,6 +497,9 @@ void Player::Update(
 	float midX = x_ + width_ / 2.0f;
 	float rightX = x_ + width_ - 1.0f;
 
+	const bool wasGround = isGround_;
+	const float fallSpeed = velocityY_;
+
 	if (velocityY_ >= 0.0f) {
 		float footY = y_ + height_;
 		if (map.IsSolidWorld(leftX, footY) ||
@@ -508,14 +509,17 @@ void Player::Update(
 			y_ = static_cast<float>(mapY * kMapChipSize) - height_;
 			velocityY_ = 0.0f;
 			isGround_ = true;
+
+			// 空中から落ちて着地したときだけ鳴らす
+			if (!wasGround && fallSpeed >= 5.0f) {
+				SE::Play(SE::PlayerLand);
+			}
 			wallContact_ = 0;
 			wallJumpLockTimer_ = 0;
-		}
-		else {
+		} else {
 			isGround_ = false;
 		}
-	}
-	else {
+	} else {
 		float headY = y_;
 		if (map.IsSolidWorld(leftX, headY) ||
 			map.IsSolidWorld(midX, headY) ||
@@ -538,8 +542,7 @@ void Player::Update(
 		preMouseX_ = mouseX;
 		preMouseY_ = mouseY;
 		isMouseWarped_ = false;
-	}
-	else {
+	} else {
 		int deltaMouseX = mouseX - preMouseX_;
 		int deltaMouseY = mouseY - preMouseY_;
 
@@ -586,8 +589,7 @@ void Player::Update(
 	// 通常時は照準の方向を向く
 	else if (aimX_ > playerCenterX) {
 		isFacingRight_ = true;
-	}
-	else if (aimX_ < playerCenterX) {
+	} else if (aimX_ < playerCenterX) {
 		isFacingRight_ = false;
 	}
 
@@ -612,14 +614,11 @@ void Player::Update(
 	// 通常の空中状態
 	else if (!isGround_) {
 		nextState = AnimationState::Jump;
-	}
-	else if (isMoving && isBackward) {
+	} else if (isMoving && isBackward) {
 		nextState = AnimationState::Back;
-	}
-	else if (isMoving) {
+	} else if (isMoving) {
 		nextState = AnimationState::Run;
-	}
-	else {
+	} else {
 		nextState = AnimationState::Idle;
 	}
 
@@ -673,8 +672,7 @@ void Player::Update(
 				animationFrame_ = 0;
 			}
 		}
-	}
-	else {
+	} else {
 		animationFrame_ = 0;
 		animationTimer_ = 0;
 	}
@@ -868,6 +866,7 @@ void Player::Update(
 
 				// 発砲演出を開始
 				armShotTimer_ = armShotDuration_;
+				SE::Play(SE::PlayerShot);
 
 				shotTimer_ = shotInterval_;
 				break;
@@ -916,8 +915,7 @@ void Player::CalculateArm(
 
 		if (wallContact_ == 1) {
 			bodyX = x_ + width_ - spriteWidth_;
-		}
-		else if (wallContact_ == -1) {
+		} else if (wallContact_ == -1) {
 			bodyX = x_;
 		}
 	}
@@ -1156,8 +1154,7 @@ void Player::Draw() {
 			drawX = static_cast<int>(
 				x_ + width_ - spriteWidth_
 				);
-		}
-		else if (wallContact_ == -1) {
+		} else if (wallContact_ == -1) {
 			// 左壁に画像の左端を合わせる
 			drawX = static_cast<int>(x_);
 		}
