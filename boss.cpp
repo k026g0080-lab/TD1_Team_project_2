@@ -66,7 +66,8 @@ namespace {
 			if (x1 < minX || x1 > maxX) {
 				return false;
 			}
-		} else {
+		}
+		else {
 			float invDx = 1.0f / dx;
 			float t1 = (minX - x1) * invDx;
 			float t2 = (maxX - x1) * invDx;
@@ -84,7 +85,8 @@ namespace {
 			if (y1 < minY || y1 > maxY) {
 				return false;
 			}
-		} else {
+		}
+		else {
 			float invDy = 1.0f / dy;
 			float t1 = (minY - y1) * invDy;
 			float t2 = (maxY - y1) * invDy;
@@ -383,11 +385,14 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 
 	if (hpRatio <= 0.25f) {
 		nextPhase = 3; // HP 25%以下
-	} else if (hpRatio <= 0.50f) {
+	}
+	else if (hpRatio <= 0.50f) {
 		nextPhase = 2; // HP 50%以下（25%超）
-	} else if (hpRatio <= 0.75f) {
+	}
+	else if (hpRatio <= 0.75f) {
 		nextPhase = 1; // HP 75%以下（50%超）
-	} else {
+	}
+	else {
 		nextPhase = 0; // HP 100% 〜 75%超
 	}
 
@@ -447,7 +452,8 @@ void Boss::UpdateBehaviorByHp(const Map* map) {
 		if (!hasBarrier_) {
 			if (stunTimer_ > 0 || state_ == State::Stun) {
 				pendingMapChangeAfterStun_ = true;
-			} else {
+			}
+			else {
 				mapChangeRequested_ = true;
 				if (map != nullptr) {
 					PlaceOnRightSafePosition(*map);
@@ -550,7 +556,8 @@ void Boss::PlaceOnRightSafePosition(const Map& map) {
 	if (stunTimer_ > 0 || state_ == State::Stun) {
 		state_ = State::Stun;
 		stateTimer_ = stunTimer_;
-	} else {
+	}
+	else {
 		state_ = State::Normal;
 		stateTimer_ = normalDuration_;
 	}
@@ -615,9 +622,11 @@ void Boss::StartWeakPhase(int phase, Player& player, Map& map) {
 
 	if (phase == 1) {
 		weakMaxHpPerSpot_ = 35;
-	} else if (phase == 2) {
+	}
+	else if (phase == 2) {
 		weakMaxHpPerSpot_ = 45;
-	} else {
+	}
+	else {
 		weakMaxHpPerSpot_ = 55;
 	}
 
@@ -887,7 +896,8 @@ void Boss::Update(Player& player, Map& map) {
 		hitShakeY_ = cosf(hitEffectTimer_ * 3.0f) * power;
 
 		hitEffectTimer_--;
-	} else {
+	}
+	else {
 		hitShakeX_ = 0.0f;
 		hitShakeY_ = 0.0f;
 	}
@@ -907,7 +917,8 @@ void Boss::Update(Player& player, Map& map) {
 		if (barrierAngle_ >= kPi * 2.0f) {
 			barrierAngle_ -= kPi * 2.0f;
 		}
-	} else {
+	}
+	else {
 		barrierAlpha_ = 0.0f;
 		barrierAngle_ = 0.0f;
 	}
@@ -1137,7 +1148,8 @@ void Boss::Update(Player& player, Map& map) {
 		if (hasValidMap) {
 			SyncWeaknessesFromMap(map);
 		}
-	} else {
+	}
+	else {
 		barrierTimer_ = 0;
 	}
 
@@ -1234,7 +1246,8 @@ void Boss::Update(Player& player, Map& map) {
 					j = segCount;
 					break;
 				}
-			} else {
+			}
+			else {
 				// ボス本体との当たり判定
 				bool isHit = CheckSegmentToBox(
 					seg.startX,
@@ -1580,11 +1593,11 @@ void Boss::Draw() {
 		const float pad = barrierPadding_ +
 			static_cast<float>(barrierPhase_ - 1) * 6.0f;
 
-    // 最大透明度を反映
-	unsigned int alpha =
-		static_cast<unsigned int>(
-			barrierAlpha_ * 255.0f
-			);
+		// 最大透明度を反映
+		unsigned int alpha =
+			static_cast<unsigned int>(
+				barrierAlpha_ * 255.0f
+				);
 
 		unsigned int barrierColor = 0xFFFFFF00u | alpha;
 
@@ -1826,7 +1839,8 @@ void Boss::UpdateBulletAttack(Player& player) {
 		// HP50%以降は同じ弾幕をもう1回すぐ撃つ（2連射）
 		repeatPending_ = (hpPhase_ >= 2) ? 1 : 0;
 		repeatTimer_ = kBulletRepeatGap;
-	} else if (repeatPending_ > 0) {
+	}
+	else if (repeatPending_ > 0) {
 		repeatTimer_--;
 		if (repeatTimer_ <= 0) {
 			FireBulletVolley(player);
@@ -2157,7 +2171,8 @@ void Boss::UpdateBombs(Player& player, const Map& map) {
 		float edgeX = nextX + ((bomb.velocityX > 0.0f) ? bomb.radius : -bomb.radius);
 		if (!inWall && map.IsSolidWorld(edgeX, bomb.y)) {
 			bomb.velocityX = -bomb.velocityX;
-		} else {
+		}
+		else {
 			bomb.x = nextX;
 		}
 
@@ -2165,7 +2180,8 @@ void Boss::UpdateBombs(Player& player, const Map& map) {
 		float edgeY = nextY + ((bomb.velocityY > 0.0f) ? bomb.radius : -bomb.radius);
 		if (!inWall && map.IsSolidWorld(bomb.x, edgeY)) {
 			bomb.velocityY = -bomb.velocityY;
-		} else {
+		}
+		else {
 			bomb.y = nextY;
 		}
 
@@ -2472,10 +2488,10 @@ void Boss::DrawSpikes() const {
 
 		// 下に引っ込む時は画像を床面で切り取る
 		int srcH = (std::max)(1, static_cast<int>(160.0f * h / kSpikeHeight));
-		ScreenShake::DrawQuad(static_cast<int>(left), static_cast<int>(spike.groundY-h),
-			static_cast<int>(left+kSpikeWidth), static_cast<int>(spike.groundY-h),
+		ScreenShake::DrawQuad(static_cast<int>(left), static_cast<int>(spike.groundY - h),
+			static_cast<int>(left + kSpikeWidth), static_cast<int>(spike.groundY - h),
 			static_cast<int>(left), static_cast<int>(spike.groundY),
-			static_cast<int>(left+kSpikeWidth), static_cast<int>(spike.groundY),
+			static_cast<int>(left + kSpikeWidth), static_cast<int>(spike.groundY),
 			0, 0, 100, srcH, spikeTexture_, WHITE);
 	}
 }
@@ -2544,7 +2560,7 @@ void Boss::DrawBombs() const {
 
 		// 残り時間に応じて連続的に点滅周期を短縮
 		float t = 1.0f - (std::min)(240, bomb.timer) / 240.0f;
-		bool blink = bomb.timer < 240 && std::sin(6.2831853f * (2.0f*t + 10.0f*t*t)) > 0.0f;
+		bool blink = bomb.timer < 240 && std::sin(6.2831853f * (2.0f * t + 10.0f * t * t)) > 0.0f;
 
 		int cx = static_cast<int>(bomb.x);
 		int cy = static_cast<int>(bomb.y);
@@ -2599,15 +2615,15 @@ void Boss::SpawnHazardParticles(float x, float y, bool smoke) {
 		if (count <= 0) break;
 		if (p.life > 0) continue;
 		float a = random() * 6.2831853f;
-		float speed = smoke ? 2.0f + random()*5.0f : 2.0f + random()*6.0f;
-		p.x = x + (random()-0.5f)*(smoke ? 60.0f : kSpikeWidth);
-		p.y = y - (smoke ? random()*30.0f : 3.0f);
-		p.vx = smoke ? cosf(a)*speed : (random()-0.5f)*14.0f;
-		p.vy = smoke ? sinf(a)*speed-1.0f : -speed-3.0f;
-		p.size = smoke ? 48.0f+random()*70.0f : 4.0f+random()*10.0f;
+		float speed = smoke ? 2.0f + random() * 5.0f : 2.0f + random() * 6.0f;
+		p.x = x + (random() - 0.5f) * (smoke ? 60.0f : kSpikeWidth);
+		p.y = y - (smoke ? random() * 30.0f : 3.0f);
+		p.vx = smoke ? cosf(a) * speed : (random() - 0.5f) * 14.0f;
+		p.vy = smoke ? sinf(a) * speed - 1.0f : -speed - 3.0f;
+		p.size = smoke ? 48.0f + random() * 70.0f : 4.0f + random() * 10.0f;
 		p.angle = a;
-		p.spin = (random()-0.5f)*(smoke ? 0.04f : 0.3f);
-		p.maxLife = smoke ? 75+std::rand()%65 : 24+std::rand()%20;
+		p.spin = (random() - 0.5f) * (smoke ? 0.04f : 0.3f);
+		p.maxLife = smoke ? 75 + std::rand() % 65 : 24 + std::rand() % 20;
 		p.life = p.maxLife;
 		p.smoke = smoke;
 		--count;
@@ -2621,7 +2637,8 @@ void Boss::UpdateHazardParticles() {
 		p.x += p.vx; p.y += p.vy; p.angle += p.spin;
 		if (p.smoke) {
 			p.vx *= 0.97f; p.vy *= 0.97f; p.vy -= 0.015f; p.size += 0.65f;
-		} else {
+		}
+		else {
 			p.vy += 0.45f;
 		}
 	}
@@ -2630,19 +2647,19 @@ void Boss::UpdateHazardParticles() {
 void Boss::DrawHazardParticles() const {
 	for (const auto& p : hazardParticles_) {
 		if (p.life <= 0) continue;
-		float rate = static_cast<float>(p.life)/p.maxLife;
+		float rate = static_cast<float>(p.life) / p.maxLife;
 		if (!p.smoke) {
-			unsigned int color = 0x776A6200u | static_cast<unsigned int>(255*rate);
-			ScreenShake::DrawBox(static_cast<int>(p.x-p.size/2), static_cast<int>(p.y-p.size/2),
+			unsigned int color = 0x776A6200u | static_cast<unsigned int>(255 * rate);
+			ScreenShake::DrawBox(static_cast<int>(p.x - p.size / 2), static_cast<int>(p.y - p.size / 2),
 				static_cast<int>(p.size), static_cast<int>(p.size), p.angle, color, kFillModeSolid);
 			continue;
 		}
-		float c = cosf(p.angle)*p.size/2, d = sinf(p.angle)*p.size/2;
-		unsigned int color = 0xFFFFFF00u | static_cast<unsigned int>(65*rate);
-		ScreenShake::DrawQuad(static_cast<int>(p.x-c+d), static_cast<int>(p.y-d-c),
-			static_cast<int>(p.x+c+d), static_cast<int>(p.y+d-c),
-			static_cast<int>(p.x-c-d), static_cast<int>(p.y-d+c),
-			static_cast<int>(p.x+c-d), static_cast<int>(p.y+d+c),
+		float c = cosf(p.angle) * p.size / 2, d = sinf(p.angle) * p.size / 2;
+		unsigned int color = 0xFFFFFF00u | static_cast<unsigned int>(65 * rate);
+		ScreenShake::DrawQuad(static_cast<int>(p.x - c + d), static_cast<int>(p.y - d - c),
+			static_cast<int>(p.x + c + d), static_cast<int>(p.y + d - c),
+			static_cast<int>(p.x - c - d), static_cast<int>(p.y - d + c),
+			static_cast<int>(p.x + c - d), static_cast<int>(p.y + d + c),
 			0, 0, 64, 64, hazardSmokeTexture_, color);
 	}
 }
