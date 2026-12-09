@@ -30,6 +30,35 @@ public:
 	// 描画
 	void Draw() const;
 
+	// ゲームオーバー演出の初期化
+	void StartGameOver();
+
+	// ゲームオーバー演出の更新
+	void UpdateGameOver(
+		const char* keys,
+		const char* preKeys,
+		float playerX,
+		float playerY
+	);
+
+	// ゲームオーバー演出の描画
+	void DrawGameOver() const;
+	bool IsZoomFinished() const {
+		return gameOverTimer_ >= kZoomFrames;
+	}
+
+	// ゲームクリア演出
+	void StartGameClear();
+
+	void UpdateGameClear(
+		const char* keys,
+		const char* preKeys,
+		float playerX,
+		float playerY
+	);
+
+	void DrawGameClear() const;
+
 	// 決定ボタンが押されたか
 	bool IsDecided() const { return isDecided_; }
 
@@ -76,6 +105,46 @@ private:
 
 	// リザルト選択中のメニュー（0：リトライ / 1：タイトルに戻る）
 	int selectedResultMenu_ = 0;
+
+	// =================================
+	// ゲームオーバー演出
+	// =================================
+
+	// 演出の経過時間
+	int gameOverTimer_ = 0;
+
+	// 黒背景の透明度
+	float gameOverAlpha_ = 0.0f;
+
+	// GAME OVERの文字の透明度
+	float gameOverTextAlpha_ = 0.0f;
+
+	// 選択肢の画像
+	int resultMenuTextures_[2] = { -1, -1 };
+
+	// 選択肢のX座標
+	float resultMenuX_[2] = {
+		1920.0f,
+		1920.0f
+	};
+
+	// 選択肢の透明度
+	float resultMenuAlpha_[2] = {
+		0.0f,
+		0.0f
+	};
+
+	// ズームにかかる時間
+	static constexpr int kZoomFrames = 60;
+
+	// GAME OVERの表示開始時間
+	static constexpr int kTextStart = 60;
+
+	// 選択肢の表示開始時間
+	static constexpr int kMenuStart = 90;
+
+	// 最大ズーム倍率
+	static constexpr float kGameOverZoom = 2.5f;
 
 	// メニューの座標
 	float menuX_[2] = { 0.0f, 0.0f };

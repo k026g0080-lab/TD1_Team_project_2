@@ -72,4 +72,8 @@ private:
 
 	// 弱点出現フェーズの壁画像
 	int weakWallTextures_[3] = { -1, -1, -1 };
+
+	// チュートリアル用の壁画像
+	int tutorialWallTextures_[2] = { -1, -1 };
+
 };

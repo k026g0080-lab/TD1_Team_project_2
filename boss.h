@@ -15,6 +15,34 @@ public:
 	// 生存しているか
 	bool IsAlive() const { return isAlive_; }
 
+#ifdef _DEBUG
+	// デバッグ用：ボスを即座に撃破する
+	void DebugKill() {
+		hp_ = 0;
+		isAlive_ = false;
+	}
+#endif
+
+	// ボスの中心座標を取得
+	float GetCenterX() const {
+		return x_ + width_ / 2.0f;
+	}
+
+	float GetCenterY() const {
+		return y_ + height_ / 2.0f;
+	}
+
+	// ボスの描画サイズを取得
+	float GetDrawSize() const {
+		return bossDrawSize_;
+	}
+
+	// ボスの白色シルエット画像
+	int bossWhiteTexture_ = -1;
+
+	int downStartWhiteTexture_ = -1;
+	int downLoopWhiteTexture_ = -1;
+
 	// 弱点（バリア）展開中か
 	bool HasBarrier() const { return hasBarrier_; }
 
