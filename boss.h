@@ -91,7 +91,17 @@ private:
 		Bullets, // 弾の連射（破壊可能）
 		Beam,    // チャージビーム
 		Spikes,  // 地面から棘
-		Bombs    // 時限爆弾（HP50%以降）
+		Bombs,   // 時限爆弾（HP50%以降）
+		Strikes  // 円形の爆撃（予測円が出てから爆発。HP75%以降）
+	};
+
+	// 円形爆撃（予測円 → 爆発）
+	struct Strike {
+		float x = 0.0f;       // 中心X
+		float y = 0.0f;       // 中心Y
+		int timer = 0;        // 出現してからの経過フレーム
+		int warnFrames = 60;  // 予測円の表示時間
+		bool isActive = false;
 	};
 
 	// 地面から生える棘
@@ -111,7 +121,7 @@ private:
 		float velocityY = 0.0f;
 		float radius = 36.0f;
 		int timer = 0; // 爆発までの残りフレーム
-		int hp = 2;    // ビームを何発当てると壊れるか
+		int hp = 4;    // ビームを何発当てると壊れるか
 		bool isActive = false;
 	};
 
@@ -127,6 +137,7 @@ private:
 	static const int kMaxSpikes = 16;
 	static const int kMaxBombs = 8;
 	static const int kMaxExplosions = 8;
+	static const int kMaxStrikes = 12;
 
 	// 次の攻撃を選んで開始する（Normal の終わりに呼ぶ）
 	void BeginNextAttack(Player& player);
@@ -135,6 +146,11 @@ private:
 	void UpdateBulletAttack(Player& player);
 	void UpdateBeamAttack(Player& player);
 	void UpdateSpikeAttack(Player& player, const Map& map);
+	void UpdateStrikeAttack(Player& player);
+
+	// 円形爆撃の生成・更新
+	void SpawnStrike(const Player& player);
+	void UpdateStrikes(Player& player);
 
 	// 弾・棘・爆弾の生成
 	void FireBulletVolley(const Player& player);
@@ -156,12 +172,16 @@ private:
 	// ビームの現在の角度（ラジアン。π = 真左）
 	float GetBeamAngle() const;
 
+	// ビームの発射位置
+	float GetBeamStartX() const;
+
 	// 棘の現在の高さ（予兆中・引っ込み後は 0）
 	float GetSpikeHeight(const Spike& spike) const;
 
 	// 攻撃まわりの描画
 	void DrawBeamEffects() const;
 	void DrawSpikes() const;
+	void DrawStrikes() const;
 	void DrawBombs() const;
 	void DrawExplosions() const;
 
@@ -174,11 +194,8 @@ private:
 	float minX_ = 1120.0f;
 	float maxX_ = 1660.0f;
 
-	float keepOutMarginX_ = 220.0f;
-	float keepOutMarginY_ = 120.0f;
-
-	int maxHp_ = 1000;
-	int hp_ = 1000;
+	int maxHp_ = 1500;
+	int hp_ = 1500;
 	bool isAlive_ = true;
 
 	int hpPhase_ = 0;
@@ -259,6 +276,11 @@ private:
 	int spikeRemaining_ = 0;   // これから生やす回数
 	int spikeSpawnTimer_ = 0;  // 次に生やすまでのフレーム
 
+	// 円形爆撃用
+	Strike strikes_[kMaxStrikes]{};
+	int strikeRemaining_ = 0;   // これから落とす回数
+	int strikeSpawnTimer_ = 0;  // 次に落とすまでのフレーム
+
 	// 爆弾用
 	Bomb bombs_[kMaxBombs]{};
 	Explosion explosions_[kMaxExplosions]{};
@@ -275,6 +297,67 @@ private:
 
 	// ボスの画像
 	int bossTexture_ = -1;
+
+	// ダウン・バリア画像
+	int downStartTexture_ = -1;
+	int downLoopTexture_ = -1;
+	int barrierTexture_ = -1;
+
+	// 攻撃・弱点リソース
+	int beamStartTexture_ = -1;
+	int beamLoopTexture_ = -1;
+	int weakPointTexture_ = -1;
+	int bossBulletTexture_ = -1;
+
+	// ビーム発射時
+	static const int kBeamStartFrames = 5;
+	static const int kBeamStartWidth = 1920;
+	static const int kBeamStartHeight = 128;
+	static const int kBeamStartInterval = 3;
+
+	// ビーム発射中
+	static const int kBeamLoopFrames = 6;
+	static const int kBeamLoopWidth = 1920;
+	static const int kBeamLoopHeight = 129;
+	static const int kBeamLoopInterval = 4;
+
+	// ダウン開始アニメーション
+	static const int kDownStartFrames = 8;
+	static const int kDownStartSpriteSize = 400;
+	static const int kDownStartInterval = 5;
+
+	// ダウン中アニメーション
+	static const int kDownLoopFrames = 11;
+	static const int kDownLoopSpriteSize = 400;
+	static const int kDownLoopInterval = 6;
+
+	// バリアのフェードイン
+	float barrierAlpha_ = 0.0f;
+	float barrierFadeSpeed_ = 0.05f;
+	float barrierMaxAlpha_ = 0.35f;
+
+	// バリアの回転
+	float barrierAngle_ = 0.0f;
+	float barrierRotateSpeed_ = 0.005f;
+
+	// ボスの基本描画サイズ
+	float bossDrawSize_ = 300.0f;
+
+	// ビームの発射位置の微調整
+	float beamOffsetX_ = 0.0f;
+
+	// ぶよぶよする演出
+	float wobbleAngle_ = 0.0f;
+	float wobbleSpeed_ = 0.045f;
+	float wobbleAmount_ = 0.035f;
+
+	// 被弾シェイク
+	int hitEffectTimer_ = 0;
+	int hitEffectDuration_ = 12;
+
+	float hitShakePower_ = 5.0f;
+	float hitShakeX_ = 0.0f;
+	float hitShakeY_ = 0.0f;
 
 	// アニメーション管理
 	int animationFrame_ = 0;

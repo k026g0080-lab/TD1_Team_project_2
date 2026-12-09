@@ -1,5 +1,6 @@
 #include "player.h"
 #include "enemy.h"
+#include "Effect.h"
 #include <Novice.h>
 #define NOMINMAX
 #include <Windows.h>
@@ -15,6 +16,10 @@ void Player::Initialize() {
 
 	velocityY_ = 0.0f;
 	isGround_ = false;
+
+	wallContact_ = 0;
+	wallJumpLockTimer_ = 0;
+	lastWallJumpDirX_ = 0;
 
 	// 照準の初期位置（1920x1080の中央）
 	aimX_ = 960.0f;
@@ -32,7 +37,9 @@ void Player::Initialize() {
 	hp_ = maxHp_;
 	invincibleTimer_ = 0;
 
-	beamTexture_ = Novice::LoadTexture("./NoviceResources/white1x1.png");
+	beamTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/playerBeam.png"
+	);
 
 	// プレイヤー画像の読み込み
 	idleTexture_ = Novice::LoadTexture(
@@ -50,6 +57,28 @@ void Player::Initialize() {
 	jumpTexture_ = Novice::LoadTexture(
 		"./NoviceResources/Resources/playerJump.png"
 	);
+
+	// 壁張り付き画像
+	wallTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/playerWall.png"
+	);
+
+	// マウスポインター画像
+	mousePointerTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/MousePointer.png"
+	);
+
+	// 腕画像の読み込み
+	armTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/playerArm.png"
+	);
+
+	// 発砲時の腕画像
+	armShotTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/playerArmShot.png"
+	);
+
+	armShotTimer_ = 0;
 
 	// アニメーションの初期化
 	animationState_ = AnimationState::Idle;
@@ -120,6 +149,8 @@ void Player::WarpToLeftSafePosition(const Map& map, float spawnX, float spawnY) 
 	y_ = candidateY;
 	velocityY_ = 0.0f;
 	isGround_ = false;
+	wallContact_ = 0;
+	wallJumpLockTimer_ = 0;
 }
 
 void Player::WarpToLeftArea(const Map& map, float targetX, float targetY) {
@@ -167,6 +198,8 @@ void Player::WarpToLeftArea(const Map& map, float targetX, float targetY) {
 	y_ = std::clamp(nextY, 0.0f, 1080.0f - height_);
 	velocityY_ = 0.0f;
 	isGround_ = false;
+	wallContact_ = 0;
+	wallJumpLockTimer_ = 0;
 }
 
 void Player::ShiftBy(float offsetX, float offsetY, const Map& map) {
@@ -174,6 +207,8 @@ void Player::ShiftBy(float offsetX, float offsetY, const Map& map) {
 	y_ = std::clamp(y_ + offsetY, 0.0f, 1080.0f - height_);
 	velocityY_ = 0.0f;
 	isGround_ = false;
+	wallContact_ = 0;
+	wallJumpLockTimer_ = 0;
 
 	map.ResolveOverlap(x_, y_, width_, height_);
 	if (IsBoxCollidingWithMap(x_, y_, width_, height_, map)) {
@@ -203,6 +238,11 @@ void Player::Update(
 		invincibleTimer_--;
 	}
 
+	// 壁ジャンプ軌道ロックタイマーを減らす
+	if (wallJumpLockTimer_ > 0) {
+		wallJumpLockTimer_--;
+	}
+
 	if (IsBoxCollidingWithMap(x_, y_, width_, height_, map)) {
 		WarpToLeftSafePosition(map, x_, y_);
 	}
@@ -225,18 +265,25 @@ void Player::Update(
 	int mouseY = 0;
 	Novice::GetMousePosition(&mouseX, &mouseY);
 
+	bool pressingLeft = (keys[DIK_A] || lStickX < -8000 || Novice::IsPressButton(0, kPadButton2));
+	bool pressingRight = (keys[DIK_D] || lStickX > 8000 || Novice::IsPressButton(0, kPadButton3));
+
 	// -----------------------------------------
 	// 1. プレイヤーの左右移動 & マップ（壁）との当たり判定
 	// -----------------------------------------
-// 移動前の座標を保存
 	float previousX = x_;
 
 	float moveX = 0.0f;
-	if (keys[DIK_A] || lStickX < -8000 || Novice::IsPressButton(0, kPadButton2)) {
-		moveX -= speed_;
+	if (wallJumpLockTimer_ <= 0) {
+		if (pressingLeft) {
+			moveX -= speed_;
+		}
+		if (pressingRight) {
+			moveX += speed_;
+		}
 	}
-	if (keys[DIK_D] || lStickX > 8000 || Novice::IsPressButton(0, kPadButton3)) {
-		moveX += speed_;
+	else {
+		moveX = static_cast<float>(lastWallJumpDirX_) * wallJumpSpeedX_;
 	}
 
 	x_ += moveX;
@@ -265,16 +312,59 @@ void Player::Update(
 		}
 	}
 
-	// ジャンプ
-	if (((keys[DIK_SPACE] && !preKeys[DIK_SPACE]) || Novice::IsTriggerButton(0, kPadButton10)) && isGround_) {
-		velocityY_ = jumpPower_;
-		isGround_ = false;
+	// 空中にいるときの壁張り付き判定（-1: 左壁, 0: なし, 1: 右壁）
+	wallContact_ = 0;
+	if (!isGround_) {
+		const float wallCheckMargin = 2.0f;
+		float checkRightX = x_ + width_ + wallCheckMargin;
+		float checkLeftX = x_ - wallCheckMargin;
+
+		bool touchRightWall =
+			(checkRightX < 1920.0f) &&
+			(map.IsSolidWorld(checkRightX, topY) ||
+				map.IsSolidWorld(checkRightX, midY) ||
+				map.IsSolidWorld(checkRightX, bottomY));
+
+		bool touchLeftWall =
+			(checkLeftX > 0.0f) &&
+			(map.IsSolidWorld(checkLeftX, topY) ||
+				map.IsSolidWorld(checkLeftX, midY) ||
+				map.IsSolidWorld(checkLeftX, bottomY));
+
+		if (touchRightWall && pressingRight) {
+			wallContact_ = 1;
+		}
+		else if (touchLeftWall && pressingLeft) {
+			wallContact_ = -1;
+		}
+	}
+
+	// ジャンプ（地上ジャンプ / 壁ジャンプ）
+	bool jumpTriggered = (keys[DIK_SPACE] && !preKeys[DIK_SPACE]) || Novice::IsTriggerButton(0, kPadButton10);
+	if (jumpTriggered) {
+		if (isGround_) {
+			velocityY_ = jumpPower_;
+			isGround_ = false;
+			wallContact_ = 0;
+			wallJumpLockTimer_ = 0;
+		}
+		else if (wallContact_ != 0) {
+			int awayDir = -wallContact_;
+			x_ = std::clamp(x_ + static_cast<float>(awayDir) * 4.0f, 0.0f, 1920.0f - width_);
+			velocityY_ = wallJumpPowerY_;
+			lastWallJumpDirX_ = awayDir;
+			wallJumpLockTimer_ = wallJumpLockDuration_;
+			wallContact_ = 0;
+		}
 	}
 
 	// -----------------------------------------
-	// 2. 重力 & マップ（床・天井）との当たり判定
+	// 2. 重力 & 壁張り付き時の落下速度制限 & 床・天井判定
 	// -----------------------------------------
 	velocityY_ += gravity_;
+	if (!isGround_ && wallContact_ != 0 && velocityY_ > wallSlideSpeed_) {
+		velocityY_ = wallSlideSpeed_;
+	}
 	y_ += velocityY_;
 
 	float leftX = x_ + 1.0f;
@@ -290,6 +380,8 @@ void Player::Update(
 			y_ = static_cast<float>(mapY * kMapChipSize) - height_;
 			velocityY_ = 0.0f;
 			isGround_ = true;
+			wallContact_ = 0;
+			wallJumpLockTimer_ = 0;
 		}
 		else {
 			isGround_ = false;
@@ -353,14 +445,18 @@ void Player::Update(
 	aimY_ = std::clamp(aimY_, 0.0f, 1080.0f);
 
 	// ==========================================
-// プレイヤーアニメーションの更新
-// ==========================================
+	// プレイヤーアニメーションの更新
+	// ==========================================
 
-// プレイヤーの中心座標
+	// プレイヤーの中心座標
 	float playerCenterX = x_ + width_ / 2.0f;
 
-	// 照準の方向に体を向ける
-	if (aimX_ > playerCenterX) {
+	// 壁張り付き中は壁の方向を向く
+	if (!isGround_ && wallContact_ != 0) {
+		isFacingRight_ = (wallContact_ == 1);
+	}
+	// 通常時は照準の方向を向く
+	else if (aimX_ > playerCenterX) {
 		isFacingRight_ = true;
 	}
 	else if (aimX_ < playerCenterX) {
@@ -382,32 +478,26 @@ void Player::Update(
 	AnimationState nextState;
 
 	// 空中を最優先
-	if (!isGround_) {
-
+	if (!isGround_ && wallContact_ != 0) {
+		nextState = AnimationState::Wall;
+	}
+	// 通常の空中状態
+	else if (!isGround_) {
 		nextState = AnimationState::Jump;
-
 	}
 	else if (isMoving && isBackward) {
-
 		nextState = AnimationState::Back;
-
 	}
 	else if (isMoving) {
-
 		nextState = AnimationState::Run;
-
 	}
 	else {
-
 		nextState = AnimationState::Idle;
-
 	}
 
 	// 状態が切り替わった場合
 	if (animationState_ != nextState) {
-
 		animationState_ = nextState;
-
 		animationFrame_ = 0;
 		animationTimer_ = 0;
 	}
@@ -417,51 +507,46 @@ void Player::Update(
 	int interval = 1;
 
 	switch (animationState_) {
-
 	case AnimationState::Idle:
-
 		frameCount = kIdleFrames;
 		interval = idleInterval_;
 		break;
 
 	case AnimationState::Run:
-
 		frameCount = kRunFrames;
 		interval = runInterval_;
 		break;
 
 	case AnimationState::Back:
-
 		frameCount = kBackFrames;
 		interval = backInterval_;
 		break;
 
 	case AnimationState::Jump:
-
 		frameCount = kJumpFrames;
+		interval = 1;
+		break;
+
+	case AnimationState::Wall:
+		frameCount = 1;
 		interval = 1;
 		break;
 	}
 
 	// アニメーションの再生
 	if (frameCount > 1) {
-
 		animationTimer_++;
 
 		if (animationTimer_ >= interval) {
-
 			animationTimer_ = 0;
-
 			animationFrame_++;
 
 			if (animationFrame_ >= frameCount) {
 				animationFrame_ = 0;
 			}
 		}
-
 	}
 	else {
-
 		animationFrame_ = 0;
 		animationTimer_ = 0;
 	}
@@ -473,19 +558,39 @@ void Player::Update(
 		shotTimer_--;
 	}
 
-	if ((Novice::IsPressMouse(0) || Novice::IsPressButton(0, kPadButton9)) && shotTimer_ <= 0) {
-		float centerX = x_ + width_ / 2.0f;
-		float centerY = y_ + height_ / 2.0f;
+	// 発砲演出の更新
+	if (armShotTimer_ > 0) {
+		armShotTimer_--;
+	}
 
-		float directionX = aimX_ - centerX;
-		float directionY = aimY_ - centerY;
+	if ((Novice::IsPressMouse(0) || Novice::IsPressButton(0, kPadButton9)) && shotTimer_ <= 0) {
+
+		float shoulderX, shoulderY;
+		float angle;
+		float centerX, centerY;
+		float flipY;
+
+		// 回転後の銃口座標を取得
+		CalculateArm(
+			shoulderX, shoulderY,
+			angle,
+			centerX, centerY,
+			flipY
+		);
+
+		// 銃口が壁の内部にある場合は発射しない
+		bool muzzleBlocked = map.IsSolidWorld(centerX, centerY);
+
+		// 銃身の角度に合わせた発射方向
+		float directionX = cosf(angle);
+		float directionY = sinf(angle);
 
 		float length = sqrtf(
 			directionX * directionX +
 			directionY * directionY
 		);
 
-		if (length > 0.0f) {
+		if (length > 0.0f && !muzzleBlocked) {
 			directionX /= length;
 			directionY /= length;
 
@@ -500,6 +605,14 @@ void Player::Update(
 				bullet.timer = beamDuration_;
 				bullet.isActive = true;
 				bullet.isNewShot = true;
+
+				// 銃口周辺に煙を生成
+				SmokeEffect::SpawnShot(
+					centerX,
+					centerY,
+					directionX,
+					directionY
+				);
 
 				float currentX = centerX;
 				float currentY = centerY;
@@ -538,6 +651,13 @@ void Player::Update(
 						}
 
 						if (map.IsSolidWorld(nextX, nextY)) {
+
+							// 壁との接触地点に火花を生成
+							HitEffect::Spawn(
+								(currentX + nextX) / 2.0f,
+								(currentY + nextY) / 2.0f
+							);
+
 							hitWall = true;
 							break;
 						}
@@ -615,7 +735,11 @@ void Player::Update(
 					reflectionCount++;
 				}
 
+				// 発砲演出を開始
+				armShotTimer_ = armShotDuration_;
+
 				shotTimer_ = shotInterval_;
+				break;
 				break;
 			}
 		}
@@ -636,6 +760,175 @@ void Player::Update(
 	}
 }
 
+// 肩・腕の角度・銃口の座標を計算
+void Player::CalculateArm(
+	float& shoulderX,
+	float& shoulderY,
+	float& angle,
+	float& muzzleX,
+	float& muzzleY,
+	float& flipY
+) const {
+
+	// 本体画像の拡大縮小率
+	float scaleX = spriteWidth_ / kSpriteSize;
+	float scaleY = spriteHeight_ / kSpriteSize;
+
+	// 本体画像の左上座標
+	float bodyX = x_ + width_ / 2.0f
+		- spriteWidth_ / 2.0f;
+
+	float bodyY = y_ + height_ - spriteHeight_;
+
+	// 壁張り付き時の位置補正
+	if (animationState_ == AnimationState::Wall) {
+
+		if (wallContact_ == 1) {
+			bodyX = x_ + width_ - spriteWidth_;
+		}
+		else if (wallContact_ == -1) {
+			bodyX = x_;
+		}
+	}
+
+	// 通常時の肩の位置
+	float localShoulderX = bodyShoulderX_;
+	float localShoulderY = bodyShoulderY_;
+
+	// 壁張り付き時
+	if (animationState_ == AnimationState::Wall) {
+		localShoulderX = wallShoulderX_;
+		localShoulderY = wallShoulderY_;
+	}
+
+	// ジャンプ時
+	else if (animationState_ == AnimationState::Jump) {
+		localShoulderX = jumpShoulderX_;
+		localShoulderY = jumpShoulderY_;
+	}
+
+	// 肩のワールド座標
+	shoulderX = bodyX +
+		(isFacingRight_
+			? localShoulderX
+			: kSpriteSize - localShoulderX) * scaleX;
+
+	shoulderY = bodyY + localShoulderY * scaleY;
+
+	// 肩から照準への方向
+	float dx = aimX_ - shoulderX;
+	float dy = aimY_ - shoulderY;
+
+	float targetAngle = atan2f(dy, dx);
+
+	// 銃が逆さまにならないように反転
+	flipY = (dx >= 0.0f) ? 1.0f : -1.0f;
+
+	// 肩から銃口までの相対座標
+	float localX =
+		(armMuzzleX_ - armPivotX_) * scaleX;
+
+	float localY =
+		(armMuzzleY_ - armPivotY_) * scaleY * flipY;
+
+	// 肩から照準までの距離
+	float distance = sqrtf(dx * dx + dy * dy);
+
+	// 銃身と肩の高さの差を補正
+	float correction = 0.0f;
+
+	if (distance > 0.001f) {
+		correction = asinf(
+			std::clamp(localY / distance, -1.0f, 1.0f)
+		);
+	}
+
+	// 銃身の延長線が照準の中心を通る角度
+	angle = targetAngle - correction;
+
+	// 回転後の銃口座標
+	muzzleX = shoulderX
+		+ localX * cosf(angle)
+		- localY * sinf(angle);
+
+	muzzleY = shoulderY
+		+ localX * sinf(angle)
+		+ localY * cosf(angle);
+}
+
+// 腕の描画
+void Player::DrawArm() {
+
+	float shoulderX, shoulderY;
+	float angle;
+	float muzzleX, muzzleY;
+	float flipY;
+
+	CalculateArm(
+		shoulderX, shoulderY,
+		angle,
+		muzzleX, muzzleY,
+		flipY
+	);
+
+	float scaleX = spriteWidth_ / kSpriteSize;
+	float scaleY = spriteHeight_ / kSpriteSize;
+
+	// 回転前の画像の四隅
+	float localX[4] = {
+		-armPivotX_,
+		kArmWidth - armPivotX_,
+		-armPivotX_,
+		kArmWidth - armPivotX_
+	};
+
+	float localY[4] = {
+		-armPivotY_,
+		-armPivotY_,
+		kArmHeight - armPivotY_,
+		kArmHeight - armPivotY_
+	};
+
+	int worldX[4];
+	int worldY[4];
+
+	float cosAngle = cosf(angle);
+	float sinAngle = sinf(angle);
+
+	// 肩を中心に四隅を回転
+	for (int i = 0; i < 4; i++) {
+
+		float px = localX[i] * scaleX;
+		float py = localY[i] * scaleY * flipY;
+
+		worldX[i] = static_cast<int>(
+			shoulderX + px * cosAngle - py * sinAngle
+			);
+
+		worldY[i] = static_cast<int>(
+			shoulderY + px * sinAngle + py * cosAngle
+			);
+	}
+
+	// 発砲中はマズルフラッシュ付きの画像にする
+	int texture = armTexture_;
+
+	if (armShotTimer_ > 0) {
+		texture = armShotTexture_;
+	}
+
+	Novice::DrawQuad(
+		worldX[0], worldY[0],
+		worldX[1], worldY[1],
+		worldX[2], worldY[2],
+		worldX[3], worldY[3],
+		0, 0,
+		kArmWidth, kArmHeight,
+		texture,
+		WHITE
+	);
+}
+
 // 描画
 void Player::Draw() {
 
@@ -650,7 +943,6 @@ void Player::Draw() {
 
 	// アニメーション画像の切り替え
 	switch (animationState_) {
-
 	case AnimationState::Idle:
 		texture = idleTexture_;
 		break;
@@ -668,12 +960,32 @@ void Player::Draw() {
 		texture = jumpTexture_;
 		srcX = 0;
 		break;
+
+	case AnimationState::Wall:
+		texture = wallTexture_;
+		srcX = 0;
+		break;
 	}
 
 	// 描画座標
 	int drawX = static_cast<int>(
 		x_ + width_ / 2.0f - spriteWidth_ / 2.0f
 		);
+
+	// 壁張り付き時の描画位置補正
+	if (animationState_ == AnimationState::Wall) {
+
+		if (wallContact_ == 1) {
+			// 右壁に画像の右端を合わせる
+			drawX = static_cast<int>(
+				x_ + width_ - spriteWidth_
+				);
+		}
+		else if (wallContact_ == -1) {
+			// 左壁に画像の左端を合わせる
+			drawX = static_cast<int>(x_);
+		}
+	}
 
 	int drawY = static_cast<int>(
 		y_ + height_ - spriteHeight_
@@ -695,6 +1007,10 @@ void Player::Draw() {
 	if (invincibleTimer_ == 0 ||
 		invincibleTimer_ % 10 < 5) {
 
+		// 奥側の腕を先に描画
+		DrawArm();
+
+		// プレイヤー本体を描画
 		Novice::DrawQuad(
 			left, top,
 			right, top,
@@ -707,12 +1023,6 @@ void Player::Draw() {
 		);
 	}
 
-	Novice::DrawEllipse(
-		static_cast<int>(aimX_),
-		static_cast<int>(aimY_),
-		10, 10, 0.0f, GREEN, kFillModeSolid
-	);
-
 	for (int i = 0; i < kMaxBullets; i++) {
 		if (!bullets_[i].isActive) {
 			continue;
@@ -720,6 +1030,14 @@ void Player::Draw() {
 
 		Bullet& bullet = bullets_[i];
 		float t = static_cast<float>(bullet.timer) / beamDuration_;
+
+		// 時間経過で透明度を下げる
+		unsigned int alpha = static_cast<unsigned int>(
+			255.0f * std::clamp(t, 0.0f, 1.0f)
+			);
+
+		unsigned int beamColor = 0xFFFFFF00 | alpha;
+
 		float width = beamWidth_ * t;
 
 		for (int j = 0; j < bullet.segmentCount; j++) {
@@ -751,10 +1069,11 @@ void Player::Draw() {
 				rightTopX, rightTopY,
 				leftBottomX, leftBottomY,
 				rightBottomX, rightBottomY,
-				0, 0,
-				1, 1,
+				kBeamTextureWidth / 2 - 32, 0,
+				64,
+				kBeamTextureHeight,
 				beamTexture_,
-				RED
+				beamColor
 			);
 		}
 	}
@@ -799,5 +1118,18 @@ void Player::Draw() {
 		hpBarX,
 		hpBarY - 25,
 		"HP : %d / %d", hp_, maxHp_
+	);
+}
+
+// マウスポインターの描画
+void Player::DrawMousePointer() {
+
+	Novice::DrawSprite(
+		static_cast<int>(aimX_) - 38,
+		static_cast<int>(aimY_) - 38,
+		mousePointerTexture_,
+		1.0f, 1.0f,
+		0.0f,
+		WHITE
 	);
 }

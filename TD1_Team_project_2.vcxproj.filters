@@ -123,5 +123,8 @@
     <ClInclude Include="player.h" />
     <ClInclude Include="enemy.h" />
     <ClInclude Include="screen.h" />
+    <ClInclude Include="DeathEffect.h" />
+    <ClInclude Include="HitEffect.h" />
+    <ClInclude Include="Effect.h" />
   </ItemGroup>
 </Project>
