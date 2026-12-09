@@ -11,7 +11,7 @@
 #include <cstring>
 #include <ctime>
 
-const char kWindowTitle[] = "タイトル";
+const char kWindowTitle[] = "跳射軌道";
 const int kMaxEnemies = 8;
 // 弱点フェーズごとの雑魚敵の数（0:なし, 1:HP75%, 2:HP50%, 3:HP25%）
 const int kEnemyCountByPhase[4] = { 0, 3, 5, 8 };

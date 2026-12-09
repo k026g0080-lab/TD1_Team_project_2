@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "player.h"
 #include "map.h"
 
@@ -272,6 +272,8 @@ private:
 	int warpEffectTimer_ = 0;
 	float warpFromX_ = 0.0f; // ワープ前の中心座標
 	float warpFromY_ = 0.0f;
+	float warpToX_ = 0.0f;
+	float warpToY_ = 0.0f;
 
 	// ボスの画像
 	int bossTexture_ = -1;
@@ -286,6 +288,18 @@ private:
 	int beamLoopTexture_ = -1;
 	int weakPointTexture_ = -1;
 	int bossBulletTexture_ = -1;
+	int spikeTexture_ = -1;
+	int bombTexture_ = -1;
+	int hazardSmokeTexture_ = -1;
+	struct HazardParticle {
+		float x, y, vx, vy, size, angle, spin;
+		int life, maxLife;
+		bool smoke;
+	};
+	HazardParticle hazardParticles_[512]{};
+	void SpawnHazardParticles(float x, float y, bool smoke);
+	void UpdateHazardParticles();
+	void DrawHazardParticles() const;
 
 	// ビーム発射時
 	static const int kBeamStartFrames = 5;

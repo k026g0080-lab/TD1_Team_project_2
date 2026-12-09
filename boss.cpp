@@ -1,4 +1,4 @@
-#include "boss.h"
+﻿#include "boss.h"
 #include <Novice.h>
 #include "Effect.h"
 #include <algorithm>
@@ -163,7 +163,7 @@ namespace {
 	constexpr int kSpikeWaveCount[4] = { 1, 2, 3, 5 };       // 生える回数
 	constexpr int kSpikeWarnFrames[4] = { 60, 60, 40, 30 };  // 予兆の長さ（短いほど速い）
 	constexpr int kSpikeWaveGap[4] = { 0, 45, 40, 30 };      // 次の棘までの間隔
-	constexpr int kSpikeRiseFrames = 8;                      // 生えきるまで
+	constexpr int kSpikeRiseFrames = 1;                      // 瞬時に出現
 	constexpr int kSpikeHoldFrames = 60;                     // 出っぱなしの時間（60 = 1秒）
 	constexpr int kSpikeRetractFrames = 10;                  // 引っ込むまで
 	constexpr float kSpikeWidth = 96.0f;
@@ -305,6 +305,10 @@ void Boss::Initialize() {
 		bossBulletTexture_ = Novice::LoadTexture(
 			"./NoviceResources/Resources/BossBullet.png");
 	}
+
+	if (spikeTexture_ < 0) spikeTexture_ = Novice::LoadTexture("./NoviceResources/Resources/BossSpike.png");
+	if (bombTexture_ < 0) bombTexture_ = Novice::LoadTexture("./NoviceResources/Resources/BossBomb.png");
+	if (hazardSmokeTexture_ < 0) hazardSmokeTexture_ = Novice::LoadTexture("./NoviceResources/Resources/SmokeLarge.png");
 
 	// バリアの透明度と回転角度を初期化
 	barrierAlpha_ = 0.0f;
@@ -550,8 +554,11 @@ void Boss::WarpToRandomPosition(const Player& player, const Map& map) {
 			warpFromX_ = x_ + width_ / 2.0f;
 			warpFromY_ = y_ + height_ / 2.0f;
 			warpEffectTimer_ = kWarpEffectFrames;
-			x_ = chosenX;
-			y_ = chosenY;
+
+			// 移動先だけ保存する
+			warpToX_ = chosenX;
+			warpToY_ = chosenY;
+
 			return;
 		}
 	}
@@ -803,6 +810,7 @@ void Boss::ResolveOverlapWithMap(float& boxX, float& boxY, float boxW, float box
 }
 
 void Boss::Update(Player& player, Map& map) {
+	UpdateHazardParticles();
 	SanitizeState();
 	UpdateBehaviorByHp(&map);
 
@@ -1054,7 +1062,17 @@ void Boss::Update(Player& player, Map& map) {
 
 	// 3. 各種タイマー減少
 	if (damageTimer_ > 0) damageTimer_--;
-	if (warpEffectTimer_ > 0) warpEffectTimer_--;
+	if (warpEffectTimer_ > 0) {
+
+		warpEffectTimer_--;
+
+		// アニメーションの中間地点で瞬間移動
+		if (warpEffectTimer_ == kWarpEffectFrames / 2) {
+
+			x_ = warpToX_;
+			y_ = warpToY_;
+		}
+	}
 	for (int i = 0; i < weakSpotCount_; i++) {
 		if (weakSpots_[i].hitFlashTimer > 0) weakSpots_[i].hitFlashTimer--;
 		if (weakSpots_[i].hitCooldown > 0) weakSpots_[i].hitCooldown--;
@@ -1261,6 +1279,7 @@ void Boss::Draw() {
 
 	DrawBombs();
 	DrawExplosions();
+	DrawHazardParticles();
 
 	// ==========================================
 	// ボス本体のアニメーション描画
@@ -1317,6 +1336,41 @@ void Boss::Draw() {
 	float drawWidth = bossDrawSize_ * (1.0f + wobble);
 	float drawHeight = bossDrawSize_ * (1.0f - wobble);
 
+	// ワープ時の伸縮と発光
+	float warpFlash = 0.0f;
+
+	if (warpEffectTimer_ > 0) {
+
+		// アニメーションの進行度
+		float t = 1.0f -
+			static_cast<float>(warpEffectTimer_) /
+			static_cast<float>(kWarpEffectFrames);
+
+		// 0 → 1 → 0
+		float power = 1.0f - std::abs(1.0f - t * 2.0f);
+
+		// 横方向に勢いよくつぶす
+		float scaleX = 1.0f - std::pow(power, 2.0f);
+
+		// 縦方向に大きく伸ばす
+		float scaleY = 1.0f + power * 0.8f;
+
+		// 消える直前と出現直後の弾力
+		float bounce = std::sin(power * 6.283185f) * 0.2f;
+
+		scaleX += bounce;
+		scaleY -= bounce;
+
+		// 横幅が負にならないようにする
+		scaleX = (std::max)(0.0f, scaleX);
+
+		drawWidth *= scaleX;
+		drawHeight *= scaleY;
+
+		// ワープ開始直後から急速に発光
+		warpFlash = (std::min)(1.0f, power * 3.0f);
+	}
+
 	// シェイクを描画座標に反映
 	float drawCenterX =
 		x_ + width_ / 2.0f + hitShakeX_;
@@ -1347,6 +1401,37 @@ void Boss::Draw() {
 		color
 	);
 
+	// ワープ時の白い発光
+	if (warpFlash > 0.0f) {
+
+		unsigned int alpha =
+			static_cast<unsigned int>(warpFlash * 255.0f);
+
+		unsigned int flashColor =
+			0xFFFFFF00u | alpha;
+
+		Novice::SetBlendMode(kBlendModeAdd);
+
+		// 重ねて描画することで発光を強める
+		for (int i = 0; i < 8; i++) {
+
+			Novice::DrawQuad(
+				left, top,
+				right, top,
+				left, bottom,
+				right, bottom,
+
+				srcX, 0,
+				spriteWidth, spriteHeight,
+
+				texture,
+				flashColor
+			);
+		}
+
+		Novice::SetBlendMode(kBlendModeNormal);
+	}
+
 	// 被弾時の発光点滅
 	if (hitEffectTimer_ > 0 &&
 		(hitEffectTimer_ / 2) % 2 == 0) {
@@ -1369,33 +1454,17 @@ void Boss::Draw() {
 		Novice::SetBlendMode(kBlendModeNormal);
 	}
 
-	// ワープ演出：移動元では輪が縮み、移動先では輪が広がる
-	if (warpEffectTimer_ > 0) {
-		float rate = static_cast<float>(warpEffectTimer_) / static_cast<float>(kWarpEffectFrames);
-		int fromR = static_cast<int>(width_ * 0.7f * rate);
-		int toR = static_cast<int>(width_ * (0.5f + 0.6f * (1.0f - rate)));
-		unsigned int ringColor = 0xCC66FF00u | static_cast<unsigned int>(255.0f * rate);
-
-		Novice::DrawEllipse(static_cast<int>(warpFromX_), static_cast<int>(warpFromY_),
-			fromR, fromR, 0.0f, ringColor, kFillModeSolid);
-		Novice::DrawEllipse(static_cast<int>(x_ + width_ / 2.0f), static_cast<int>(y_ + height_ / 2.0f),
-			toR, toR, 0.0f, ringColor, kFillModeWireFrame);
-	}
-
 if (hasBarrier_) {
 
     // バリアの大きさ
     const float pad = barrierPadding_ +
         static_cast<float>(barrierPhase_ - 1) * 6.0f;
 
-    // イーズアウトで滑らかにフェードイン
-    float t = barrierAlpha_;
-    float easedAlpha = 1.0f - (1.0f - t) * (1.0f - t);
-
     // 最大透明度を反映
-    unsigned int alpha = static_cast<unsigned int>(
-        easedAlpha * barrierMaxAlpha_ * 255.0f
-    );
+	unsigned int alpha =
+		static_cast<unsigned int>(
+			std::sqrt(warpFlash) * 255.0f
+			);
 
     unsigned int barrierColor = 0xFFFFFF00u | alpha;
 
@@ -1524,6 +1593,7 @@ if (hasBarrier_) {
 
 // 棘・爆弾・爆発をすべて消す
 void Boss::ClearHazards() {
+	for (auto& p : hazardParticles_) p.life = 0;
 	for (int i = 0; i < kMaxSpikes; i++) {
 		spikes_[i].isActive = false;
 	}
@@ -1761,6 +1831,7 @@ void Boss::UpdateSpikes(Player& player) {
 		}
 
 		spike.timer++;
+		if (spike.timer == spike.warnFrames) SpawnHazardParticles(spike.x, spike.groundY, false);
 		if (spike.timer >= spike.warnFrames + totalFrames) {
 			spike.isActive = false;
 			continue;
@@ -1817,6 +1888,7 @@ void Boss::LaunchBombs(const Player& player) {
 void Boss::DetonateBomb(int index) {
 	Bomb& bomb = bombs_[index];
 	bomb.isActive = false;
+	SpawnHazardParticles(bomb.x, bomb.y, true);
 
 	for (int i = 0; i < kMaxExplosions; i++) {
 		if (!explosions_[i].isActive) {
@@ -2123,16 +2195,13 @@ void Boss::DrawSpikes() const {
 			continue;
 		}
 
-		float segW = kSpikeWidth / 3.0f;
-		for (int k = 0; k < 3; k++) {
-			int x0 = static_cast<int>(left + segW * static_cast<float>(k));
-			int x1 = static_cast<int>(left + segW * static_cast<float>(k + 1));
-			int xm = (x0 + x1) / 2;
-			int baseY = static_cast<int>(spike.groundY);
-			int topY = static_cast<int>(spike.groundY - h);
-			Novice::DrawTriangle(x0, baseY, x1, baseY, xm, topY, 0xDDDDDDFF, kFillModeSolid);
-			Novice::DrawTriangle(x0, baseY, x1, baseY, xm, topY, 0xFF4444FF, kFillModeWireFrame);
-		}
+		// 下に引っ込む時は画像を床面で切り取る
+		int srcH = (std::max)(1, static_cast<int>(160.0f * h / kSpikeHeight));
+		Novice::DrawQuad(static_cast<int>(left), static_cast<int>(spike.groundY-h),
+			static_cast<int>(left+kSpikeWidth), static_cast<int>(spike.groundY-h),
+			static_cast<int>(left), static_cast<int>(spike.groundY),
+			static_cast<int>(left+kSpikeWidth), static_cast<int>(spike.groundY),
+			0, 0, 100, srcH, spikeTexture_, WHITE);
 	}
 }
 
@@ -2143,13 +2212,9 @@ void Boss::DrawBombs() const {
 			continue;
 		}
 
-		// 爆発が近づくほど速く点滅する
-		bool blink = false;
-		if (bomb.timer < 120) {
-			blink = (bomb.timer / 4) % 2 == 0;
-		} else if (bomb.timer < 240) {
-			blink = (bomb.timer / 10) % 2 == 0;
-		}
+		// 残り時間に応じて連続的に点滅周期を短縮
+		float t = 1.0f - (std::min)(240, bomb.timer) / 240.0f;
+		bool blink = bomb.timer < 240 && std::sin(6.2831853f * (2.0f*t + 10.0f*t*t)) > 0.0f;
 
 		int cx = static_cast<int>(bomb.x);
 		int cy = static_cast<int>(bomb.y);
@@ -2161,10 +2226,14 @@ void Boss::DrawBombs() const {
 				0.0f, 0xFF000044, kFillModeWireFrame);
 		}
 
-		Novice::DrawEllipse(cx, cy, r, r, 0.0f, blink ? WHITE : 0xFF6600FF, kFillModeSolid);
-		Novice::DrawEllipse(cx, cy, r / 2, r / 2, 0.0f, 0x661100FF, kFillModeSolid);
-		Novice::DrawEllipse(cx, cy, r, r, 0.0f, RED, kFillModeWireFrame);
-		Novice::ScreenPrintf(cx - 4, cy - 8, "%d", bomb.timer / 60 + 1);
+		Novice::DrawQuad(cx-r, cy-r, cx+r, cy-r, cx-r, cy+r, cx+r, cy+r,
+			0, 0, 80, 80, bombTexture_, WHITE);
+		if (blink) {
+			Novice::SetBlendMode(kBlendModeAdd);
+			Novice::DrawQuad(cx-r, cy-r, cx+r, cy-r, cx-r, cy+r, cx+r, cy+r,
+				0, 0, 80, 80, bombTexture_, WHITE);
+			Novice::SetBlendMode(kBlendModeNormal);
+		}
 	}
 }
 
@@ -2178,6 +2247,64 @@ void Boss::DrawExplosions() const {
 		float p = static_cast<float>(ex.timer) / static_cast<float>(kExplosionFrames);
 		int r = static_cast<int>(kExplosionRadius * (0.3f + 0.7f * p));
 		unsigned int alpha = static_cast<unsigned int>(170.0f * (1.0f - p));
-		Novice::DrawEllipse(static_cast<int>(ex.x), static_cast<int>(ex.y), r, r, 0.0f, 0xFF880000u | alpha, kFillModeSolid);
+		// 仮の加算発光。専用素材が来たらここを DrawQuad に変更
+		Novice::SetBlendMode(kBlendModeAdd);
+		Novice::DrawEllipse(static_cast<int>(ex.x), static_cast<int>(ex.y), r, r, 0.0f, 0xFF880000u | (alpha / 2), kFillModeSolid);
+		Novice::SetBlendMode(kBlendModeNormal);
+	}
+}
+
+void Boss::SpawnHazardParticles(float x, float y, bool smoke) {
+	auto random = []() { return static_cast<float>(std::rand()) / RAND_MAX; };
+	int count = smoke ? 28 : 18;
+	for (auto& p : hazardParticles_) {
+		if (count <= 0) break;
+		if (p.life > 0) continue;
+		float a = random() * 6.2831853f;
+		float speed = smoke ? 2.0f + random()*5.0f : 2.0f + random()*6.0f;
+		p.x = x + (random()-0.5f)*(smoke ? 60.0f : kSpikeWidth);
+		p.y = y - (smoke ? random()*30.0f : 3.0f);
+		p.vx = smoke ? cosf(a)*speed : (random()-0.5f)*14.0f;
+		p.vy = smoke ? sinf(a)*speed-1.0f : -speed-3.0f;
+		p.size = smoke ? 48.0f+random()*70.0f : 4.0f+random()*10.0f;
+		p.angle = a;
+		p.spin = (random()-0.5f)*(smoke ? 0.04f : 0.3f);
+		p.maxLife = smoke ? 75+std::rand()%65 : 24+std::rand()%20;
+		p.life = p.maxLife;
+		p.smoke = smoke;
+		--count;
+	}
+}
+
+void Boss::UpdateHazardParticles() {
+	for (auto& p : hazardParticles_) {
+		if (p.life <= 0) continue;
+		--p.life;
+		p.x += p.vx; p.y += p.vy; p.angle += p.spin;
+		if (p.smoke) {
+			p.vx *= 0.97f; p.vy *= 0.97f; p.vy -= 0.015f; p.size += 0.65f;
+		} else {
+			p.vy += 0.45f;
+		}
+	}
+}
+
+void Boss::DrawHazardParticles() const {
+	for (const auto& p : hazardParticles_) {
+		if (p.life <= 0) continue;
+		float rate = static_cast<float>(p.life)/p.maxLife;
+		if (!p.smoke) {
+			unsigned int color = 0x776A6200u | static_cast<unsigned int>(255*rate);
+			Novice::DrawBox(static_cast<int>(p.x-p.size/2), static_cast<int>(p.y-p.size/2),
+				static_cast<int>(p.size), static_cast<int>(p.size), p.angle, color, kFillModeSolid);
+			continue;
+		}
+		float c = cosf(p.angle)*p.size/2, d = sinf(p.angle)*p.size/2;
+		unsigned int color = 0xFFFFFF00u | static_cast<unsigned int>(65*rate);
+		Novice::DrawQuad(static_cast<int>(p.x-c+d), static_cast<int>(p.y-d-c),
+			static_cast<int>(p.x+c+d), static_cast<int>(p.y+d-c),
+			static_cast<int>(p.x-c-d), static_cast<int>(p.y-d+c),
+			static_cast<int>(p.x+c-d), static_cast<int>(p.y+d+c),
+			0, 0, 64, 64, hazardSmokeTexture_, color);
 	}
 }
