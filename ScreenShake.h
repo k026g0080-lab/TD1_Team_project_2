@@ -1,7 +1,6 @@
 #pragma once
 #include <cmath>
 #include <Novice.h>
-#include "ScreenShake.h"
 
 namespace ScreenShake {
 
@@ -13,6 +12,28 @@ namespace ScreenShake {
     inline int offsetX = 0;
     inline int offsetY = 0;
 
+    // カメラのズーム設定
+    inline float zoom = 1.0f;
+
+    inline float cameraX = 960.0f;
+    inline float cameraY = 540.0f;
+
+    // カメラ設定
+    inline void SetCamera(float x, float y, float scale) {
+
+        cameraX = x;
+        cameraY = y;
+        zoom = scale;
+    }
+
+    // カメラを通常状態に戻す
+    inline void ResetCamera() {
+
+        cameraX = 960.0f;
+        cameraY = 540.0f;
+        zoom = 1.0f;
+    }
+
     // 初期化
     inline void Initialize() {
 
@@ -23,6 +44,8 @@ namespace ScreenShake {
 
         offsetX = 0;
         offsetY = 0;
+
+        ResetCamera();
     }
 
     // シェイク開始
@@ -83,11 +106,15 @@ namespace ScreenShake {
 
     // 描画座標にシェイクを反映
     inline int X(int x) {
-        return x + offsetX;
+        return static_cast<int>(
+            (x - cameraX) * zoom + 960.0f
+            ) + offsetX;
     }
 
     inline int Y(int y) {
-        return y + offsetY;
+        return static_cast<int>(
+            (y - cameraY) * zoom + 540.0f
+            ) + offsetY;
     }
 
     inline void DrawQuad(
@@ -122,7 +149,8 @@ namespace ScreenShake {
         Novice::DrawSprite(
             X(x), Y(y),
             texture,
-            scaleX, scaleY,
+            scaleX * zoom,
+            scaleY * zoom,
             angle,
             color
         );
@@ -137,7 +165,8 @@ namespace ScreenShake {
     ) {
         Novice::DrawBox(
             X(x), Y(y),
-            width, height,
+            static_cast<int>(width * zoom),
+            static_cast<int>(height * zoom),
             angle,
             color,
             fillMode
@@ -153,7 +182,8 @@ namespace ScreenShake {
     ) {
         Novice::DrawEllipse(
             X(x), Y(y),
-            radiusX, radiusY,
+            static_cast<int>(radiusX * zoom),
+            static_cast<int>(radiusY * zoom),
             angle,
             color,
             fillMode

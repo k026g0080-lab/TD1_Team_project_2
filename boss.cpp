@@ -2,6 +2,7 @@
 #include <Novice.h>
 #include "Effect.h"
 #include "ScreenShake.h"
+#include "ClearEffect.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -333,6 +334,18 @@ void Boss::Initialize() {
 		"./NoviceResources/Resources/BossHPGauge.png",
 		"./NoviceResources/Resources/BossHPBack.png",
 		800
+	);
+
+	bossWhiteTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/BossWhite.png"
+	);
+
+	downStartWhiteTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/BossDownStartWhite.png"
+	);
+
+	downLoopWhiteTexture_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/BossDownLoopWhite.png"
 	);
 
 	if (spikeTexture_ < 0) spikeTexture_ = Novice::LoadTexture("./NoviceResources/Resources/BossSpike.png");
@@ -1285,7 +1298,13 @@ void Boss::Update(Player& player, Map& map) {
 void Boss::Draw() {
 	SanitizeState();
 
-	if (!isAlive_) {
+	// 撃破演出中か
+	bool isDying = !isAlive_ &&
+		ClearEffect::isActive &&
+		!ClearEffect::isExploded;
+
+	// 爆散後は描画しない
+	if (!isAlive_ && !isDying) {
 		return;
 	}
 
@@ -1293,36 +1312,40 @@ void Boss::Draw() {
 	DrawStrikes();
 	DrawBeamEffects();
 
-	for (int i = 0; i < kMaxHomingBullets; i++) {
-		const HomingBullet& bullet = bullets_[i];
-		if (!bullet.isActive) {
-			continue;
+	if (!isDying) {
+
+		for (int i = 0; i < kMaxHomingBullets; i++) {
+			const HomingBullet& bullet = bullets_[i];
+			if (!bullet.isActive) {
+				continue;
+			}
+
+			ScreenShake::DrawQuad(
+				static_cast<int>(bullet.x - bullet.radius),
+				static_cast<int>(bullet.y - bullet.radius),
+
+				static_cast<int>(bullet.x + bullet.radius),
+				static_cast<int>(bullet.y - bullet.radius),
+
+				static_cast<int>(bullet.x - bullet.radius),
+				static_cast<int>(bullet.y + bullet.radius),
+
+				static_cast<int>(bullet.x + bullet.radius),
+				static_cast<int>(bullet.y + bullet.radius),
+
+				0, 0,
+				40, 40,
+
+				bossBulletTexture_,
+				WHITE
+			);
 		}
 
-		ScreenShake::DrawQuad(
-			static_cast<int>(bullet.x - bullet.radius),
-			static_cast<int>(bullet.y - bullet.radius),
+		DrawBombs();
+		DrawExplosions();
+		DrawHazardParticles();
 
-			static_cast<int>(bullet.x + bullet.radius),
-			static_cast<int>(bullet.y - bullet.radius),
-
-			static_cast<int>(bullet.x - bullet.radius),
-			static_cast<int>(bullet.y + bullet.radius),
-
-			static_cast<int>(bullet.x + bullet.radius),
-			static_cast<int>(bullet.y + bullet.radius),
-
-			0, 0,
-			40, 40,
-
-			bossBulletTexture_,
-			WHITE
-		);
 	}
-
-	DrawBombs();
-	DrawExplosions();
-	DrawHazardParticles();
 
 	// ==========================================
 	// ボス本体のアニメーション描画
@@ -1421,6 +1444,13 @@ void Boss::Draw() {
 	float drawCenterY =
 		y_ + height_ / 2.0f + hitShakeY_;
 
+	// 撃破演出専用のシェイク
+	if (isDying) {
+
+		drawCenterX += ClearEffect::bossShakeX;
+		drawCenterY += ClearEffect::bossShakeY;
+	}
+
 	// 描画座標
 	int left = static_cast<int>(drawCenterX - drawWidth / 2.0f);
 	int right = static_cast<int>(drawCenterX + drawWidth / 2.0f);
@@ -1443,6 +1473,51 @@ void Boss::Draw() {
 		texture,
 		color
 	);
+
+	// ==========================================
+	// 撃破時の白い発光
+	// ==========================================
+	if (isDying) {
+
+		// 現在のアニメーションに対応する白色画像
+		int whiteTexture = bossWhiteTexture_;
+
+		if (texture == downStartTexture_) {
+
+			whiteTexture = downStartWhiteTexture_;
+		}
+		else if (texture == downLoopTexture_) {
+
+			whiteTexture = downLoopWhiteTexture_;
+		}
+
+		// 白化の進行度を透明度に変換
+		unsigned int alpha =
+			static_cast<unsigned int>(
+				ClearEffect::bossWhite * 255.0f
+				);
+
+		unsigned int flashColor =
+			0xFFFFFF00u | alpha;
+
+		// 通常合成で白色画像を重ねる
+		Novice::SetBlendMode(kBlendModeNormal);
+
+		ScreenShake::DrawQuad(
+			left, top,
+			right, top,
+			left, bottom,
+			right, bottom,
+
+			srcX, 0,
+			spriteWidth, spriteHeight,
+
+			whiteTexture,
+			flashColor
+		);
+
+		return;
+	}
 
 	// ワープ時の白い発光
 	if (warpFlash > 0.0f) {

@@ -282,6 +282,16 @@ void Map::Initialize() {
 		weakWallTextures_[2] = Novice::LoadTexture(
 			"./NoviceResources/Resources/MapWeak3.png");
 	}
+
+	// チュートリアル用の壁画像
+	if (tutorialWallTextures_[0] < 0) {
+
+		tutorialWallTextures_[0] = Novice::LoadTexture(
+			"./NoviceResources/Resources/TutorialWall1.png");
+
+		tutorialWallTextures_[1] = Novice::LoadTexture(
+			"./NoviceResources/Resources/TutorialWall2.png");
+	}
 }
 
 void Map::SetTutorialMap(int tutorialStage) {
@@ -319,7 +329,9 @@ void Map::Update() {
 
 void Map::Draw() const {
 
-	// 壁の背景（奥）
+	// ==========================================
+	// 背景（奥）
+	// ==========================================
 	ScreenShake::DrawSprite(
 		0, 0,
 		backgroundTexture_,
@@ -329,33 +341,46 @@ void Map::Draw() const {
 	);
 
 	// ==========================================
-	// フェーズごとの壁画像
+	// マップごとの壁画像を選択
 	// ==========================================
-	if (!isTutorialMap_) {
+	int wallTexture = -1;
 
-		int wallTexture = -1;
+	if (isTutorialMap_) {
 
-		if (isWeaknessMap_) {
-			// 弱点出現フェーズ（1～3）
-			wallTexture = weakWallTextures_[currentPhase_ - 1];
-		}
-		else {
-			// 通常フェーズ（0～3）
-			wallTexture = phaseWallTextures_[currentPhase_];
-		}
+		// チュートリアルステージ1・2
+		wallTexture =
+			tutorialWallTextures_[tutorialStage_ - 1];
+	}
+	else if (isWeaknessMap_) {
 
-		if (wallTexture >= 0) {
-			ScreenShake::DrawSprite(
-				0, 0,
-				wallTexture,
-				1.0f, 1.0f,
-				0.0f,
-				WHITE
-			);
-		}
+		// 弱点出現フェーズ
+		wallTexture =
+			weakWallTextures_[currentPhase_ - 1];
+	}
+	else {
+
+		// 通常フェーズ
+		wallTexture =
+			phaseWallTextures_[currentPhase_];
 	}
 
+	// ==========================================
+	// 壁画像の描画
+	// ==========================================
+	if (wallTexture >= 0) {
+
+		ScreenShake::DrawSprite(
+			0, 0,
+			wallTexture,
+			1.0f, 1.0f,
+			0.0f,
+			WHITE
+		);
+	}
+
+	// ==========================================
 	// 床の背景（手前）
+	// ==========================================
 	ScreenShake::DrawSprite(
 		0, 0,
 		floorTexture_,
@@ -363,59 +388,6 @@ void Map::Draw() const {
 		0.0f,
 		WHITE
 	);
-
-	// 以下は既存の処理
-	unsigned int wallColor = 0x3A4A66FF;
-
-	if (isTutorialMap_) {
-		wallColor = (tutorialStage_ == 2) ? 0x2E7D88FF : 0x3A6678FF;
-	}
-	else if (isWeaknessMap_) {
-		if (currentPhase_ == 1) wallColor = 0x887722FF;
-		else if (currentPhase_ == 2) wallColor = 0x885522FF;
-		else wallColor = 0x882244FF;
-	}
-	else {
-		if (currentPhase_ == 1) wallColor = 0x3A6658FF;
-		else if (currentPhase_ == 2) wallColor = 0x66523AFF;
-		else if (currentPhase_ == 3) wallColor = 0x663A48FF;
-	}
-
-	for (int r = 0; r < kMapHeight; ++r) {
-		for (int c = 0; c < kMapWidth; ++c) {
-			int x = c * kMapChipSize;
-			int y = r * kMapChipSize;
-
-			if (tiles_[r][c] == 1) {
-
-				// 本編では壁画像を使用するため仮表示をしない
-				if (!isTutorialMap_) {
-					continue;
-				}
-
-				// 外周の壁・天井・床は描画しない
-				if (r < 2 || r >= kMapHeight - 2 ||
-					c == 0 || c == kMapWidth - 1) {
-					continue;
-				}
-
-				// ステージ内部の障害物は描画する
-				ScreenShake::DrawBox(x, y, kMapChipSize, kMapChipSize,
-					0.0f, wallColor, kFillModeSolid);
-
-				ScreenShake::DrawBox(x, y, kMapChipSize, kMapChipSize,
-					0.0f, 0x99BBDDFF, kFillModeWireFrame);
-			}
-			else if (tiles_[r][c] == 2) {
-				ScreenShake::DrawBox(x + 8, y + 8, kMapChipSize - 16, kMapChipSize - 16, 0.0f, 0xFFAA0044, kFillModeSolid);
-				ScreenShake::DrawBox(x + 4, y + 4, kMapChipSize - 8, kMapChipSize - 8, 0.0f, 0xFFDD00FF, kFillModeWireFrame);
-			}
-			else if (tiles_[r][c] == 3) {
-				ScreenShake::DrawBox(x + 8, y + 8, kMapChipSize - 16, kMapChipSize - 16, 0.0f, 0x00DDFF88, kFillModeSolid);
-				ScreenShake::DrawBox(x + 4, y + 4, kMapChipSize - 8, kMapChipSize - 8, 0.0f, 0x66FFFFCC, kFillModeWireFrame);
-			}
-		}
-	}
 }
 
 bool Map::IsSolid(int col, int row) const {

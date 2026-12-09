@@ -1,6 +1,8 @@
 #include "player.h"
 #include "enemy.h"
 #include "Effect.h"
+#include "DeathSlow.h"
+#include "ClearEffect.h"
 #include <Novice.h>
 #include "ScreenShake.h"
 #define NOMINMAX
@@ -35,6 +37,8 @@ void Player::Initialize() {
 
 	shotTimer_ = 0;
 	isDead_ = false;
+	isDown_ = false;
+	downTimer_ = 0;
 	hp_ = maxHp_;
 	invincibleTimer_ = 0;
 
@@ -85,6 +89,15 @@ void Player::Initialize() {
 		"./NoviceResources/Resources/PlayerHPBack.png",
 		300,
 		28
+	);
+
+	// 死亡時の画像
+	downTexture1_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/PlayerDown1.png"
+	);
+
+	downTexture2_ = Novice::LoadTexture(
+		"./NoviceResources/Resources/PlayerDown2.png"
 	);
 
 	armShotTimer_ = 0;
@@ -229,6 +242,66 @@ void Player::ShiftBy(float offsetX, float offsetY, const Map& map) {
 	y_ = std::clamp(y_, 0.0f, 1080.0f - height_);
 }
 
+void Player::UpdateDead(const Map& map) {
+
+	// 発射済みのビームは時間経過で消す
+	for (int i = 0; i < kMaxBullets; i++) {
+
+		bullets_[i].isNewShot = false;
+
+		if (bullets_[i].isActive) {
+
+			bullets_[i].timer--;
+
+			if (bullets_[i].timer <= 0) {
+				bullets_[i].isActive = false;
+			}
+		}
+	}
+
+	// 既に地面に倒れている
+	if (isDown_) {
+		downTimer_++;
+		return;
+	}
+
+	// 死亡時に地上にいる場合
+	if (isGround_) {
+
+		isDown_ = true;
+		velocityY_ = 0.0f;
+
+		return;
+	}
+
+	// 死亡後は重力によって落下
+	velocityY_ += gravity_;
+
+	velocityY_ = (std::min)(velocityY_, 24.0f);
+
+	// 床をすり抜けないように1pxずつ移動
+	float remaining = velocityY_;
+
+	while (remaining > 0.0f) {
+
+		float step = (std::min)(remaining, 1.0f);
+
+		if (IsBoxCollidingWithMap(
+			x_, y_ + step,
+			width_, height_, map)) {
+
+			velocityY_ = 0.0f;
+			isGround_ = true;
+			isDown_ = true;
+
+			break;
+		}
+
+		y_ += step;
+		remaining -= step;
+	}
+}
+
 // 更新
 void Player::Update(
 	const char* keys,
@@ -240,6 +313,23 @@ void Player::Update(
 
 	// HPバーの更新
 	hpBar_.Update(hp_, maxHp_);
+
+	// 死亡中は通常の操作を行わない
+	if (isDead_) {
+
+		// フラッシュが発生してから少し待つ
+		if (!DeathSlow::CanDown()) {
+			return;
+		}
+
+		// ダウン・落下処理
+		UpdateDead(map);
+
+		return;
+	}
+
+	// クリア演出中は操作を制限する
+	bool canControl = !ClearEffect::isActive;
 
 	// 発射フラグをリセット
 	for (int i = 0; i < kMaxBullets; i++) {
@@ -278,8 +368,31 @@ void Player::Update(
 	int mouseY = 0;
 	Novice::GetMousePosition(&mouseX, &mouseY);
 
-	bool pressingLeft = (keys[DIK_A] || lStickX < -8000 || Novice::IsPressButton(0, kPadButton2));
-	bool pressingRight = (keys[DIK_D] || lStickX > 8000 || Novice::IsPressButton(0, kPadButton3));
+	// クリア演出中は照準を固定
+	if (!canControl) {
+
+		mouseX = preMouseX_;
+		mouseY = preMouseY_;
+
+		rStickX = 0;
+		rStickY = 0;
+	}
+
+	bool pressingLeft = canControl &&
+		(keys[DIK_A] ||
+			lStickX < -8000 ||
+			Novice::IsPressButton(0, kPadButton2));
+
+	bool pressingRight = canControl &&
+		(keys[DIK_D] ||
+			lStickX > 8000 ||
+			Novice::IsPressButton(0, kPadButton3));
+
+	// クリア時は壁ジャンプによる強制移動も解除
+	if (!canControl) {
+		wallJumpLockTimer_ = 0;
+		wallContact_ = 0;
+	}
 
 	// -----------------------------------------
 	// 1. プレイヤーの左右移動 & マップ（壁）との当たり判定
@@ -353,7 +466,9 @@ void Player::Update(
 	}
 
 	// ジャンプ（地上ジャンプ / 壁ジャンプ）
-	bool jumpTriggered = (keys[DIK_SPACE] && !preKeys[DIK_SPACE]) || Novice::IsTriggerButton(0, kPadButton10);
+	bool jumpTriggered = canControl &&
+		((keys[DIK_SPACE] && !preKeys[DIK_SPACE]) ||
+			Novice::IsTriggerButton(0, kPadButton10));
 	if (jumpTriggered) {
 		if (isGround_) {
 			velocityY_ = jumpPower_;
@@ -576,7 +691,10 @@ void Player::Update(
 		armShotTimer_--;
 	}
 
-	if ((Novice::IsPressMouse(0) || Novice::IsPressButton(0, kPadButton9)) && shotTimer_ <= 0) {
+	if (canControl &&
+		(Novice::IsPressMouse(0) ||
+			Novice::IsPressButton(0, kPadButton9)) &&
+		shotTimer_ <= 0) {
 
 		float shoulderX, shoulderY;
 		float angle;
@@ -945,6 +1063,51 @@ void Player::DrawArm() {
 // 描画
 void Player::Draw() {
 
+	if (isDead_ && DeathSlow::CanDown()) {
+
+		int texture = isDown_
+			? downTexture2_
+			: downTexture1_;
+
+		int left = static_cast<int>(
+			x_ + width_ / 2.0f - spriteWidth_ / 2.0f
+			);
+
+		int right = left + static_cast<int>(spriteWidth_);
+
+		int top = static_cast<int>(
+			y_ + height_ - spriteHeight_
+			);
+
+		int bottom = top + static_cast<int>(spriteHeight_);
+
+		// 死亡時の向きを維持
+		if (!isFacingRight_) {
+			std::swap(left, right);
+		}
+
+		ScreenShake::DrawQuad(
+			left, top,
+			right, top,
+			left, bottom,
+			right, bottom,
+
+			0, 0,
+			256, 256,
+
+			texture,
+			WHITE
+		);
+
+		// クリア演出中はHPバーを非表示
+		if (!ClearEffect::HideUI()) {
+
+			hpBar_.Draw(200, 40);
+		}
+
+		return;
+	}
+
 	// プレイヤー本体の描画
 	int texture = idleTexture_;
 
@@ -1097,6 +1260,11 @@ void Player::Draw() {
 
 // マウスポインターの描画
 void Player::DrawMousePointer() {
+
+	// クリア演出中はマウスポインターを非表示
+	if (ClearEffect::HideUI()) {
+		return;
+	}
 
 	Novice::DrawSprite(
 		static_cast<int>(aimX_) - 38,
