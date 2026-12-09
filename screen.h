@@ -9,8 +9,12 @@ public:
 		GameOver
 	};
 
-	// 画面画像を読み込む。
+	enum class ResultChoice {
+		Retry,
+		BackToTitle
+	};
 
+	// 画面画像を読み込む。
 	void LoadResources(
 		const char* titlePath = "",
 		const char* gameClearPath = "",
@@ -29,8 +33,14 @@ public:
 	// 決定ボタンが押されたか
 	bool IsDecided() const { return isDecided_; }
 
+	// タイトル画面で「終了」が選択されているか
 	bool IsExitSelected() const {
 		return selectedMenu_ == 1;
+	}
+
+	// ゲームクリア・ゲームオーバー画面で選択された項目を取得
+	ResultChoice GetResultChoice() const {
+		return selectedResultMenu_ == 0 ? ResultChoice::Retry : ResultChoice::BackToTitle;
 	}
 
 private:
@@ -61,10 +71,11 @@ private:
 	static constexpr int kTitleFrameWidth = 1920;
 	static constexpr int kTitleFrameHeight = 1080;
 
-	// 選択中のメニュー
-	// 0：スタート
-	// 1：終了
+	// タイトル選択中のメニュー（0：スタート / 1：終了）
 	int selectedMenu_ = 0;
+
+	// リザルト選択中のメニュー（0：リトライ / 1：タイトルに戻る）
+	int selectedResultMenu_ = 0;
 
 	// メニューの座標
 	float menuX_[2] = { 0.0f, 0.0f };
@@ -80,6 +91,8 @@ private:
 	static constexpr float kMenuMoveSpeed = 0.15f;
 
 	void UpdateTitle(const char* keys, const char* preKeys);
+	void UpdateResult(const char* keys, const char* preKeys);
 
 	void DrawTitle() const;
+	void DrawResult(int texture, const char* temporaryTitle, unsigned int backgroundColor) const;
 };
