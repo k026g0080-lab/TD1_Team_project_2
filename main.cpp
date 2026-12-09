@@ -5,6 +5,7 @@
 #include "enemy.h"
 #include "screen.h"
 #include "Effect.h"
+#include "ScreenShake.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -288,6 +289,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			Effect::Update();
 
 			player.Update(keys, preKeys, map, enemies, kMaxEnemies);
+			ScreenShake::Update();
 			map.Update();
 
 			// R キーでチュートリアルをスキップして本編へ移行
@@ -332,6 +334,22 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		}
 
 		case Scene::Play:
+
+			// 画面シェイクの更新
+			ScreenShake::Update();
+
+			map.Draw();
+			player.Draw();
+
+			for (int i = 0; i < kMaxEnemies; i++) {
+				enemies[i].Draw();
+			}
+
+			boss.Draw();
+
+			Effect::Draw();
+
+			player.DrawMousePointer();
 
 			Effect::Update();
 

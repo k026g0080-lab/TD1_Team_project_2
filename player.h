@@ -1,5 +1,6 @@
 #pragma once
 #include "map.h"
+#include "HPBar.h"
 #include <algorithm>
 
 class Enemy;
@@ -133,6 +134,8 @@ private:
 	// HP
 	int maxHp_ = 10;
 	int hp_ = 10;
+	// HPバー
+	HPBar hpBar_;
 
 	// 無敵時間
 	int invincibleTimer_ = 0;

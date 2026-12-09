@@ -1,5 +1,6 @@
 #include "screen.h"
 #include <Novice.h>
+#include "ScreenShake.h"
 
 namespace {
 	constexpr int kScreenWidth = 1920;
