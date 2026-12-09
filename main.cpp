@@ -5,13 +5,18 @@
 #include "enemy.h"
 #include "screen.h"
 #include "Effect.h"
+#include "ScreenShake.h"
+#include "SoundEffect.h"
+#include "Sound.h"
+#include "DeathSlow.h"
+#include "ClearEffect.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 
-const char kWindowTitle[] = "タイトル";
+const char kWindowTitle[] = "跳射軌道";
 const int kMaxEnemies = 8;
 // 弱点フェーズごとの雑魚敵の数（0:なし, 1:HP75%, 2:HP50%, 3:HP25%）
 const int kEnemyCountByPhase[4] = { 0, 3, 5, 8 };
@@ -150,8 +155,7 @@ void RelocateEnemies(Enemy enemies[], const Map& map, const Player& player) {
 		float y = 0.0f;
 		if (FindEnemyPosition(map, player, enemies, i, x, y)) {
 			enemies[i].Relocate(x, y);
-		}
-		else {
+		} else {
 			enemies[i].Disable();
 		}
 	}
@@ -162,8 +166,7 @@ void UpdateEnemiesOnMapShift(Enemy enemies[], const Map& map, const Player& play
 	if (boss.HasBarrier() && boss.GetBarrierPhase() != spawnedPhase) {
 		spawnedPhase = boss.GetBarrierPhase();
 		SpawnEnemyWave(enemies, kEnemyCountByPhase[spawnedPhase], map, player);
-	}
-	else {
+	} else {
 		RelocateEnemies(enemies, map, player);
 	}
 }
@@ -217,6 +220,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	Novice::Initialize(kWindowTitle, 1920, 1080);
 	Novice::SetMouseCursorVisibility(0);
 
+	// 効果音の読み込み
+	SE::Initialize();
+
 	std::srand(static_cast<unsigned int>(std::time(nullptr)));
 
 	Map map;
@@ -249,13 +255,25 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	screen.Start(GameScreen::Type::Title);
 	Scene scene = Scene::Title;
 
+	bool isGameOverStarted = false;
+
+	// 死亡時のスロー演出が開始されたか
+	bool isDeathSlowStarted = false;
+
+	bool isClearStarted = false;
+
+	bool isClearResultStarted = false;
+
 	while (Novice::ProcessMessage() == 0) {
 		Novice::BeginFrame();
 		memcpy(preKeys, keys, 256);
 		Novice::GetHitKeyStateAll(keys);
+		SE::Update();
 
 		switch (scene) {
 		case Scene::Title:
+
+			Sound::PlayBGM(Sound::BGM::Title);
 
 			screen.Update(keys, preKeys);
 			screen.Draw();
@@ -264,6 +282,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 				// 終了が選択されている場合
 				if (screen.IsExitSelected()) {
+
+					Sound::StopBGM();
+
 					Novice::EndFrame();
 					Novice::Finalize();
 					return 0;
@@ -285,9 +306,13 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 		case Scene::Tutorial: {
 
+			// チュートリアルBGM
+			Sound::PlayBGM(Sound::BGM::Tutorial);
+
 			Effect::Update();
 
 			player.Update(keys, preKeys, map, enemies, kMaxEnemies);
+			ScreenShake::Update();
 			map.Update();
 
 			// R キーでチュートリアルをスキップして本編へ移行
@@ -312,18 +337,17 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			if (tutorialStage == 1) {
 				Novice::ScreenPrintf(80, 40, "[TUTORIAL 1/2] Touch or Shoot '3' to Go to Stage 2");
 				Novice::ScreenPrintf(80, 70, "R : SKIP TO MAIN GAME");
-			}
-			else {
+			} else {
 				Novice::ScreenPrintf(80, 40, "[TUTORIAL 2/2] Touch or Shoot '3' to Start Main Game");
 				Novice::ScreenPrintf(80, 70, "R : SKIP TO MAIN GAME");
 			}
 
 			if (advanceTriggered) {
+				SE::Play(SE::StageAdvance);
 				if (tutorialStage == 1) {
 					tutorialStage = 2;
 					LoadTutorialStage(map, player, enemies, kMaxEnemies, tutorialStage);
-				}
-				else {
+				} else {
 					StartMainPlay(map, player, boss, enemies, spawnedEnemyPhase, previousShiftCount);
 					scene = Scene::Play;
 				}
@@ -333,37 +357,250 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 		case Scene::Play:
 
-			Effect::Update();
+			// 通常のボス戦中のみ再生
+			if (!isClearStarted && !isDeathSlowStarted) {
+				Sound::PlayBGM(Sound::BGM::Boss);
+			}
 
-			player.Update(keys, preKeys, map, enemies, kMaxEnemies);
-			boss.Update(player, map);
+			// 死亡・クリア演出の更新
+			DeathSlow::Update();
+			ClearEffect::Update();
 
-			if (boss.ConsumeMapChangeRequest()) {
-				if (boss.HasBarrier()) {
-					map.SetWeaknessMap(boss.GetBarrierPhase());
+			// 画面シェイクは毎フレーム更新
+			ScreenShake::Update();
+
+#ifdef _DEBUG
+			// Kキーでボスを強制撃破
+			if (keys[DIK_K] && !preKeys[DIK_K]) {
+				if (boss.IsAlive() && !player.IsDead()) {
+					boss.DebugKill();
 				}
-				else {
-					map.SetPhaseMap(boss.GetHpPhase());
+			}
+#endif
+
+			// ゲーム本体の更新速度を制御
+			if (isClearStarted
+				? ClearEffect::ShouldUpdate()
+				: DeathSlow::ShouldUpdate()) {
+
+				Effect::Update();
+
+				player.Update(keys, preKeys, map, enemies, kMaxEnemies);
+				boss.Update(player, map);
+
+				if (boss.ConsumeMapChangeRequest()) {
+					if (boss.HasBarrier()) {
+						map.SetWeaknessMap(boss.GetBarrierPhase());
+					} else {
+						map.SetPhaseMap(boss.GetHpPhase());
+					}
+					player.WarpToLeftSafePosition(map, 180.0f, player.GetY());
+					boss.NotifyMapChanged(map);
 				}
-				player.WarpToLeftSafePosition(map, 180.0f, player.GetY());
-				boss.NotifyMapChanged(map);
+
+				for (int i = 0; i < kMaxEnemies; i++) {
+					enemies[i].Update(player, map);
+				}
+
+				map.Update();
+
+				if (previousShiftCount != map.GetShiftCount()) {
+					previousShiftCount = map.GetShiftCount();
+
+					if (!player.IsDead()) {
+						player.WarpToLeftSafePosition(map, 180.0f, player.GetY());
+					}
+
+					boss.NotifyMapChanged(map);
+
+					if (!player.IsDead()) {
+						player.WarpToLeftArea(map);
+					}
+
+					UpdateEnemiesOnMapShift(
+						enemies,
+						map,
+						player,
+						boss,
+						spawnedEnemyPhase
+					);
+				}
 			}
 
-			for (int i = 0; i < kMaxEnemies; i++) {
-				enemies[i].Update(player, map);
+			// ==========================================
+			// クリア演出開始
+			// ==========================================
+			if (!boss.IsAlive() &&
+				!player.IsDead() &&
+				!isClearStarted) {
+
+				isClearStarted = true;
+
+				// ボス戦BGMを停止
+				Sound::StopBGM();
+
+				ClearEffect::Start();
+
+				// 強烈な画面シェイク
+				ScreenShake::Start(45.0f, 60);
 			}
 
-			map.Update();
+			// ==========================================
+// ボスの連鎖爆発
+// ==========================================
+			if (ClearEffect::ShouldChainExplode()) {
 
-			if (previousShiftCount != map.GetShiftCount()) {
-				previousShiftCount = map.GetShiftCount();
+				float size = boss.GetDrawSize();
 
-				player.WarpToLeftSafePosition(map, 180.0f, player.GetY());
-				boss.NotifyMapChanged(map);
+				// ボス全身のランダムな位置
+				float offsetX =
+					(static_cast<float>(rand() % 1001) /
+						1000.0f - 0.5f) * size * 0.8f;
 
-				player.WarpToLeftArea(map);
-				UpdateEnemiesOnMapShift(enemies, map, player, boss, spawnedEnemyPhase);
+				float offsetY =
+					(static_cast<float>(rand() % 1001) /
+						1000.0f - 0.5f) * size * 0.8f;
+
+				// ボスの振動も爆発位置に反映
+				float explosionX =
+					boss.GetCenterX() +
+					offsetX +
+					ClearEffect::bossShakeX;
+
+				float explosionY =
+					boss.GetCenterY() +
+					offsetY +
+					ClearEffect::bossShakeY;
+
+				// 小規模な爆発を生成
+				DeathEffect::Spawn(
+					explosionX,
+					explosionY
+				);
+
+				// 爆発するたびに軽く画面を揺らす
+				ScreenShake::Start(12.0f, 10);
 			}
+
+			// ==========================================
+			// ボスの爆散
+			// ==========================================
+			if (ClearEffect::ShouldExplode()) {
+
+				// 大量の破片と爆発を生成
+				BossExplosionEffect::Spawn(
+					boss.GetCenterX(),
+					boss.GetCenterY(),
+					boss.GetDrawSize()
+				);
+
+				// 大量の煙を生成
+				SmokeEffect::SpawnExplosion(
+					boss.GetCenterX(),
+					boss.GetCenterY(),
+					boss.GetDrawSize()
+				);
+
+				// ボスを消滅させる
+				ClearEffect::Explode();
+
+				// 衝撃波を発生させる
+				ClearEffect::SpawnShockwave(
+					boss.GetCenterX(),
+					boss.GetCenterY()
+				);
+
+				// 爆散時の強烈な画面シェイク
+				ScreenShake::Start(80.0f, 90);
+			}
+
+			// ==========================================
+			// 死亡時のフラッシュ・スロー演出
+			// ==========================================
+
+			if (player.IsDead() &&
+				!isDeathSlowStarted &&
+				!isClearStarted) {
+
+				isDeathSlowStarted = true;
+
+				// ボス戦BGMを停止
+				Sound::StopBGM();
+
+				DeathSlow::Start();
+			}
+
+			// ==========================================
+			// ゲームオーバー演出
+			// ==========================================
+
+			// 倒れてから2秒経過したら演出開始
+			if (!isClearStarted &&
+				player.IsDead() &&
+				player.IsDown() &&
+				player.GetDownTimer() >= 120 &&
+				!isGameOverStarted) {
+
+				isGameOverStarted = true;
+
+				screen.StartGameOver();
+			}
+
+			// ゲームオーバー演出の更新
+			if (isGameOverStarted) {
+
+				screen.UpdateGameOver(
+					keys,
+					preKeys,
+					player.GetX() + player.GetWidth() / 2.0f,
+					player.GetY() + player.GetHeight() / 2.0f
+				);
+
+				if (screen.IsZoomFinished()) {
+					Sound::PlayBGM(Sound::BGM::GameOver);
+				}
+			}
+
+			// ==========================================
+			// クリア画面の開始
+			// ==========================================
+
+			// ボスが爆散してから4秒経過
+			if (ClearEffect::CanShowResult() &&
+				!isClearResultStarted) {
+
+				isClearResultStarted = true;
+
+				screen.StartGameClear();
+			}
+
+			// ==========================================
+			// クリア画面の更新
+			// ==========================================
+			if (isClearResultStarted) {
+
+				screen.UpdateGameClear(
+					keys,
+					preKeys,
+					player.GetX() + player.GetWidth() / 2.0f,
+					player.GetY() + player.GetHeight() / 2.0f
+				);
+
+				// ↓ここから追加
+				if (screen.IsZoomFinished()) {
+					Sound::PlayBGM(Sound::BGM::GameClear);
+				}
+				// ↑ここまで追加
+			}
+
+			// 画面シェイクで背景の裏が見える部分を黒くする
+			Novice::DrawBox(
+				0, 0,
+				1920, 1080,
+				0.0f,
+				BLACK,
+				kFillModeSolid
+			);
 
 			map.Draw();
 			player.Draw();
@@ -374,38 +611,149 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 			boss.Draw();
 
+			// 爆散後の残光
+			ClearEffect::DrawAfterGlow();
+
+			// 衝撃波
+			ClearEffect::DrawShockwave();
+
+			// 破片・爆発・煙
 			Effect::Draw();
 
-			// ポインターを最前面に描画
-			player.DrawMousePointer();
+			// クリア演出の白いフラッシュ
+			ClearEffect::Draw();
 
-			if (!boss.IsAlive()) {
-				screen.Start(GameScreen::Type::GameClear);
-				scene = Scene::GameClear;
+			// 死亡時の白いフラッシュ
+			DeathSlow::Draw();
+
+			// 生存中のみマウスポインターを表示
+			if (!player.IsDead()) {
+				player.DrawMousePointer();
 			}
-			else if (player.IsDead()) {
-				screen.Start(GameScreen::Type::GameOver);
-				scene = Scene::GameOver;
+
+			// ==========================================
+			// ゲームオーバー画面
+			// ==========================================
+			if (isGameOverStarted) {
+
+				screen.DrawGameOver();
+
+				// 選択肢が決定された
+				if (screen.IsDecided()) {
+
+					isGameOverStarted = false;
+					isDeathSlowStarted = false;
+
+					ScreenShake::Initialize();
+					DeathSlow::Initialize();
+
+					// 再挑戦
+					if (screen.GetResultChoice() ==
+						GameScreen::ResultChoice::Retry) {
+
+						StartMainPlay(
+							map,
+							player,
+							boss,
+							enemies,
+							spawnedEnemyPhase,
+							previousShiftCount
+						);
+
+						scene = Scene::Play;
+					}
+
+					// タイトルへ戻る
+					else {
+
+						screen.Start(GameScreen::Type::Title);
+
+						scene = Scene::Title;
+					}
+				}
 			}
-			break;
+
+			// ==========================================
+			// ゲームクリア画面
+			// ==========================================
+			else if (isClearResultStarted) {
+
+				screen.DrawGameClear();
+
+				// 選択肢が決定された
+				if (screen.IsDecided()) {
+
+					// 各演出の状態をリセット
+					isClearStarted = false;
+					isClearResultStarted = false;
+					isGameOverStarted = false;
+					isDeathSlowStarted = false;
+
+					// 各機能を初期化
+					ClearEffect::Initialize();
+					DeathSlow::Initialize();
+					ScreenShake::Initialize();
+
+					// 再挑戦
+					if (screen.GetResultChoice() ==
+						GameScreen::ResultChoice::Retry) {
+
+						StartMainPlay(
+							map,
+							player,
+							boss,
+							enemies,
+							spawnedEnemyPhase,
+							previousShiftCount
+						);
+
+						scene = Scene::Play;
+					}
+
+					// タイトルへ戻る
+					else {
+
+						screen.Start(GameScreen::Type::Title);
+
+						if (!boss.IsAlive()) {
+							screen.Start(GameScreen::Type::GameClear);
+							SE::Play(SE::GameClear);
+							scene = Scene::GameClear;
+						} else if (player.IsDead()) {
+							screen.Start(GameScreen::Type::GameOver);
+							SE::Play(SE::GameOver);
+							scene = Scene::GameOver;
+						}
+
+						break;
 
 		case Scene::GameClear:
 		case Scene::GameOver:
 			screen.Update(keys, preKeys);
 			screen.Draw();
 			if (screen.IsDecided()) {
-				screen.Start(GameScreen::Type::Title);
-				scene = Scene::Title;
+				if (screen.GetResultChoice() == GameScreen::ResultChoice::Retry) {
+					StartMainPlay(map, player, boss, enemies, spawnedEnemyPhase, previousShiftCount);
+					scene = Scene::Play;
+				} else {
+					screen.Start(GameScreen::Type::Title);
+					scene = Scene::Title;
+				}
 			}
 			break;
-		}
+					}
 
-		Novice::EndFrame();
-		if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) {
-			break;
+					Novice::EndFrame();
+					if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) {
+						break;
+					}
+				}
+
+				Sound::StopBGM();
+
+				Novice::Finalize();
+				return 0;
+			}
 		}
 	}
-
-	Novice::Finalize();
-	return 0;
 }

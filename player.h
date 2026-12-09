@@ -1,5 +1,8 @@
 #pragma once
 #include "map.h"
+#include "HPBar.h"
+#include "SoundEffect.h"
+#include "ClearEffect.h"
 #include <algorithm>
 
 class Enemy;
@@ -65,7 +68,10 @@ public:
 
 	// 被弾時
 	void OnHit() {
-		if (invincibleTimer_ > 0 || isDead_) {
+		if (invincibleTimer_ > 0 ||
+			isDead_ ||
+			ClearEffect::isActive) {
+
 			return;
 		}
 
@@ -75,11 +81,24 @@ public:
 		if (hp_ <= 0) {
 			hp_ = 0;
 			isDead_ = true;
+			SE::Play(SE::PlayerDead);
+		} else {
+			SE::Play(SE::PlayerHit);
 		}
 	}
 
 	// 死亡したか
 	bool IsDead() const { return isDead_; }
+
+	// 地面に倒れたか
+	bool IsDown() const {
+		return isDown_;
+	}
+
+	// 倒れてからの経過時間
+	int GetDownTimer() const {
+		return downTimer_;
+	}
 
 	// 座標・サイズ取得用ゲッター
 	float GetX() const { return x_; }
@@ -130,9 +149,22 @@ private:
 	// 死亡フラグ
 	bool isDead_ = false;
 
+	// 死亡演出
+	bool isDown_ = false;
+	int downTimer_ = 0;
+
+	// ダウン画像
+	int downTexture1_ = -1;
+	int downTexture2_ = -1;
+
+	// 死亡後の落下処理
+	void UpdateDead(const Map& map);
+
 	// HP
 	int maxHp_ = 10;
 	int hp_ = 10;
+	// HPバー
+	HPBar hpBar_;
 
 	// 無敵時間
 	int invincibleTimer_ = 0;

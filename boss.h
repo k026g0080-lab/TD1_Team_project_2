@@ -1,6 +1,7 @@
-#pragma once
+﻿#pragma once
 #include "player.h"
 #include "map.h"
+#include "HPBar.h"
 
 class Boss {
 public:
@@ -14,11 +15,42 @@ public:
 	// 生存しているか
 	bool IsAlive() const { return isAlive_; }
 
+#ifdef _DEBUG
+	// デバッグ用：ボスを即座に撃破する
+	void DebugKill() {
+		hp_ = 0;
+		isAlive_ = false;
+	}
+#endif
+
+	// ボスの中心座標を取得
+	float GetCenterX() const {
+		return x_ + width_ / 2.0f;
+	}
+
+	float GetCenterY() const {
+		return y_ + height_ / 2.0f;
+	}
+
+	// ボスの描画サイズを取得
+	float GetDrawSize() const {
+		return bossDrawSize_;
+	}
+
+	// ボスの白色シルエット画像
+	int bossWhiteTexture_ = -1;
+
+	int downStartWhiteTexture_ = -1;
+	int downLoopWhiteTexture_ = -1;
+
 	// 弱点（バリア）展開中か
 	bool HasBarrier() const { return hasBarrier_; }
 
 	// スタン中か
 	bool IsStunned() const { return stunTimer_ > 0; }
+
+	// HPバー
+	HPBar hpBar_;
 
 	// 現在の弱点フェーズ（0:未発動, 1:75%弱点, 2:50%弱点, 3:25%弱点）
 	int GetBarrierPhase() const { return barrierPhase_; }
@@ -294,6 +326,8 @@ private:
 	int warpEffectTimer_ = 0;
 	float warpFromX_ = 0.0f; // ワープ前の中心座標
 	float warpFromY_ = 0.0f;
+	float warpToX_ = 0.0f;
+	float warpToY_ = 0.0f;
 
 	// ボスの画像
 	int bossTexture_ = -1;
@@ -308,6 +342,23 @@ private:
 	int beamLoopTexture_ = -1;
 	int weakPointTexture_ = -1;
 	int bossBulletTexture_ = -1;
+	int spikeTexture_ = -1;
+	int bombTexture_ = -1;
+	int hazardSmokeTexture_ = -1;
+
+	// 攻撃予告画像
+	int spikeWarningTexture_ = -1;
+	int beamWarningTexture_ = -1;
+
+	struct HazardParticle {
+		float x, y, vx, vy, size, angle, spin;
+		int life, maxLife;
+		bool smoke;
+	};
+	HazardParticle hazardParticles_[512]{};
+	void SpawnHazardParticles(float x, float y, bool smoke);
+	void UpdateHazardParticles();
+	void DrawHazardParticles() const;
 
 	// ビーム発射時
 	static const int kBeamStartFrames = 5;

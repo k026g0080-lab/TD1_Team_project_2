@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include "ScreenShake.h"
 
 namespace HitEffect {
 
@@ -150,7 +151,7 @@ namespace HitEffect {
             int top = static_cast<int>(effect.y - halfSize);
             int bottom = static_cast<int>(effect.y + halfSize);
 
-            Novice::DrawQuad(
+            ScreenShake::DrawQuad(
                 left, top,
                 right, top,
                 left, bottom,
@@ -262,7 +263,7 @@ namespace DeathEffect {
             int top = static_cast<int>(effect.y - halfSize);
             int bottom = static_cast<int>(effect.y + halfSize);
 
-            Novice::DrawQuad(
+            ScreenShake::DrawQuad(
                 left, top,
                 right, top,
                 left, bottom,
@@ -409,6 +410,71 @@ namespace SmokeEffect {
         }
     }
 
+    // ==========================================
+// ボス爆散時の煙
+// ==========================================
+    inline void SpawnExplosion(
+        float x, float y, float bossSize) {
+
+        constexpr int kExplosionSmokeCount = 120;
+
+        for (int i = 0; i < kExplosionSmokeCount; i++) {
+
+            for (int j = 0; j < kMaxParticles; j++) {
+
+                if (particles[j].isActive) {
+                    continue;
+                }
+
+                Particle& p = particles[j];
+
+                p = {};
+                p.isActive = true;
+
+                // ボス全身から煙を発生
+                p.x = x + Random(-bossSize * 0.4f,
+                    bossSize * 0.4f);
+
+                p.y = y + Random(-bossSize * 0.4f,
+                    bossSize * 0.4f);
+
+                // 360度ランダムな方向
+                float angle = Random(0.0f, 6.283185f);
+
+                // 爆発による拡散速度
+                float speed = Random(4.0f, 16.0f);
+
+                p.velocityX = std::cos(angle) * speed;
+                p.velocityY = std::sin(angle) * speed;
+
+                // 大小の煙画像をランダムに使用
+                p.textureIndex = std::rand() % 2;
+
+                // 煙の大きさ
+                p.size = Random(48.0f, 160.0f);
+
+                // 回転
+                p.angle = Random(0.0f, 6.283185f);
+                p.spin = Random(-0.025f, 0.025f);
+
+                // 初期透明度
+                p.alpha = Random(0.15f, 0.45f);
+
+                // ふわふわした揺れ
+                p.phase = Random(0.0f, 6.283185f);
+                p.swaySpeed = Random(0.02f, 0.06f);
+                p.swayAmount = Random(0.2f, 0.8f);
+
+                // 生存時間
+                p.lifeTime = static_cast<int>(
+                    Random(120.0f, 240.0f)
+                    );
+
+                break;
+            }
+        }
+    }
+
     // 煙の更新
     inline void Update() {
 
@@ -504,7 +570,7 @@ namespace SmokeEffect {
                 continue;
             }
 
-            Novice::DrawQuad(
+            ScreenShake::DrawQuad(
                 static_cast<int>(ltX),
                 static_cast<int>(ltY),
 
@@ -605,6 +671,186 @@ namespace SmokeEffect {
     }
 }
 
+// ==========================================
+// ボス爆散エフェクト
+// ==========================================
+namespace BossExplosionEffect {
+
+    constexpr int kMaxParticles = 200;
+    constexpr float kPI = 3.14159265f;
+
+    struct Particle {
+
+        bool isActive = false;
+
+        float x;
+        float y;
+
+        float velocityX;
+        float velocityY;
+
+        float size;
+        float angle;
+        float rotateSpeed;
+
+        int timer;
+        int life;
+    };
+
+    inline Particle particles[kMaxParticles]{};
+
+    // 初期化
+    inline void Initialize() {
+
+        for (int i = 0; i < kMaxParticles; i++) {
+
+            particles[i] = {};
+        }
+    }
+
+    // 爆散エフェクトの生成
+    inline void Spawn(float x, float y, float bossSize) {
+
+        for (int i = 0; i < kMaxParticles; i++) {
+
+            Particle& p = particles[i];
+
+            p.isActive = true;
+
+            // ボスの全身から発生
+            p.x = x +
+                (rand() % 101 - 50) / 100.0f * bossSize;
+
+            p.y = y +
+                (rand() % 101 - 50) / 100.0f * bossSize;
+
+            // 飛び散る方向
+            float angle =
+                (rand() % 360) * kPI / 180.0f;
+
+            // 飛び散る速度
+            float speed =
+                8.0f + rand() % 35;
+
+            p.velocityX = cosf(angle) * speed;
+            p.velocityY = sinf(angle) * speed;
+
+            // 破片の大きさ
+            p.size = 4.0f + rand() % 24;
+
+            // 回転
+            p.angle = angle;
+            p.rotateSpeed =
+                (rand() % 21 - 10) * 0.025f;
+
+            // 生存時間
+            p.life = 60 + rand() % 120;
+            p.timer = p.life;
+
+        }
+
+        // ボスの全身に爆発を発生させる
+        for (int i = 0; i < 24; i++) {
+
+            float explosionX = x +
+                (rand() % 101 - 50) / 100.0f * bossSize;
+
+            float explosionY = y +
+                (rand() % 101 - 50) / 100.0f * bossSize;
+
+            DeathEffect::Spawn(explosionX, explosionY);
+        }
+
+    }
+
+    // 更新
+    inline void Update() {
+
+        for (int i = 0; i < kMaxParticles; i++) {
+
+            Particle& p = particles[i];
+
+            if (!p.isActive) {
+                continue;
+            }
+
+            p.x += p.velocityX;
+            p.y += p.velocityY;
+
+            // 空気抵抗
+            p.velocityX *= 0.97f;
+            p.velocityY *= 0.97f;
+
+            // 重力
+            p.velocityY += 0.18f;
+
+            // 回転
+            p.angle += p.rotateSpeed;
+
+            p.timer--;
+
+            if (p.timer <= 0) {
+
+                p.isActive = false;
+            }
+        }
+    }
+
+    // 描画
+    inline void Draw() {
+
+        for (int i = 0; i < kMaxParticles; i++) {
+
+            const Particle& p = particles[i];
+
+            if (!p.isActive) {
+                continue;
+            }
+
+            float t =
+                static_cast<float>(p.timer) / p.life;
+
+            // 徐々に小さくする
+            float size =
+                p.size * (0.3f + t * 0.7f);
+
+            // 徐々に透明にする
+            unsigned int alpha =
+                static_cast<unsigned int>(t * 255.0f);
+
+            unsigned int color;
+
+            // 破片の色
+            if (i % 4 == 0) {
+
+                color = 0xFFFFFF00u | alpha;
+            }
+            else if (i % 4 == 1) {
+
+                color = 0xFFDD6600u | alpha;
+            }
+            else if (i % 4 == 2) {
+
+                color = 0xFF663300u | alpha;
+            }
+            else {
+
+                color = 0x55555500u | alpha;
+            }
+
+            ScreenShake::DrawBox(
+                static_cast<int>(p.x - size / 2.0f),
+                static_cast<int>(p.y - size / 2.0f),
+                static_cast<int>(size),
+                static_cast<int>(size),
+                p.angle,
+                color,
+                kFillModeSolid
+            );
+        }
+    }
+}
+
 namespace Effect {
 
     // 全エフェクトの初期化
@@ -613,6 +859,7 @@ namespace Effect {
         HitEffect::Initialize();
         DeathEffect::Initialize();
         SmokeEffect::Initialize();
+        BossExplosionEffect::Initialize();
     }
 
     // 全エフェクトの更新
@@ -621,6 +868,7 @@ namespace Effect {
         HitEffect::Update();
         DeathEffect::Update();
         SmokeEffect::Update();
+        BossExplosionEffect::Update();
     }
 
     // 全エフェクトの描画
@@ -629,5 +877,6 @@ namespace Effect {
         SmokeEffect::Draw();
         DeathEffect::Draw();
         HitEffect::Draw();
+        BossExplosionEffect::Draw();
     }
 }
