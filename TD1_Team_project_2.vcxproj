@@ -210,6 +210,7 @@ xcopy C:\KamataEngine\DirectXGame\Resources "$(OutDirFullPath)NoviceResources" /
     <ClInclude Include="DeathSlow.h" />
     <ClInclude Include="Effect.h" />
     <ClInclude Include="enemy.h" />
+    <ClInclude Include="Fade.h" />
     <ClInclude Include="HitEffect.h" />
     <ClInclude Include="HPBar.h" />
     <ClInclude Include="map.h" />

@@ -101,25 +101,49 @@ namespace SE {
 		"GameOver",
 	};
 
-	// 音量（0.0〜1.0）
+	// 音量（0.0～1.0）
 	inline const float kVolumes[Count] = {
-		0.4f, 1.5f, 1.5f, 0.8f, 0.9f, 0.4f,
-		0.5f, 1.0f, 0.8f, 0.5f, 0.8f, 1.0f, 0.6f, 0.4f,
-		0.5f, 0.7f, 0.8f, 0.6f, 0.7f, 0.6f, 0.8f, 0.6f, 0.5f, 0.9f,
-		0.4f, 0.4f, 0.6f, 0.3f,
+
+		// プレイヤー
+		0.35f, 0.6f, 0.6f, 0.8f, 0.9f, 0.25f,
+
+		// ボス：被弾・状態
+		0.25f, 1.0f, 0.8f, 0.25f,
+		0.7f, 1.0f, 0.6f, 0.2f,
+
+		// ボス：攻撃
+		0.25f, 0.7f, 0.8f, 0.4f, 0.5f,
+		0.4f, 0.6f, 0.4f, 0.25f, 0.7f,
+
+		// 雑魚敵
+		0.2f, 0.2f, 0.5f, 0.15f,
+
+		// システム
 		0.7f, 0.5f, 0.7f, 0.7f, 0.9f, 0.9f,
 	};
 
-	// 同じ効果音を連続で鳴らさない最小間隔（フレーム。0なら制限なし）
+	// 同じ効果音の最小再生間隔
 	inline const int kMinIntervals[Count] = {
-		0, 0, 0, 0, 0, 6,
-		4, 0, 0, 3, 0, 0, 0, 2,
-		3, 0, 0, 0, 0, 0, 0, 0, 3, 3,
-		3, 3, 3, 2,
+
+		// プレイヤー
+		10, 8, 8, 0, 0, 12,
+
+		// ボス：被弾・状態
+		12, 0, 0, 12, 10, 0, 0, 10,
+
+		// ボス：攻撃
+		12, 0, 0, 15, 15,
+		15, 20, 15, 12, 20,
+
+		// 雑魚敵
+		18, 12, 10, 12,
+
+		// システム
 		0, 0, 0, 0, 0, 0,
 	};
 
 	inline int handles[Count] = {};
+	inline int playHandles[Count] = {};
 	inline int lastPlayFrame[Count] = {};
 	inline int frameCounter = 0;
 	inline bool isInitialized = false;
@@ -144,6 +168,7 @@ namespace SE {
 
 		for (int i = 0; i < Count; i++) {
 			handles[i] = -1;
+			playHandles[i] = -1;
 			lastPlayFrame[i] = -1000000;
 
 			for (const char* ext : extensions) {
@@ -163,15 +188,31 @@ namespace SE {
 
 	// 効果音を鳴らす（ファイルがなければ何もしない）
 	inline void Play(Id id) {
-		if (!isInitialized || id < 0 || id >= Count || handles[id] < 0) {
+
+		if (!isInitialized || id < 0 ||
+			id >= Count || handles[id] < 0) {
 			return;
 		}
 
+		// 再生間隔の制限
 		if (frameCounter - lastPlayFrame[id] < kMinIntervals[id]) {
 			return;
 		}
+
+		// 同じ効果音が再生中なら停止する
+		if (playHandles[id] >= 0 &&
+			Novice::IsPlayingAudio(playHandles[id])) {
+
+			Novice::StopAudio(playHandles[id]);
+		}
+
 		lastPlayFrame[id] = frameCounter;
 
-		Novice::PlayAudio(handles[id], false, kVolumes[id]);
+		// 再生ハンドルを保存
+		playHandles[id] = Novice::PlayAudio(
+			handles[id],
+			false,
+			kVolumes[id]
+		);
 	}
 }

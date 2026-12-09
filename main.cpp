@@ -9,6 +9,7 @@
 #include "SoundEffect.h"
 #include "Sound.h"
 #include "DeathSlow.h"
+#include "Fade.h"
 #include "ClearEffect.h"
 #include <algorithm>
 #include <cmath>
@@ -273,6 +274,15 @@ SE::Initialize();
 		Novice::GetHitKeyStateAll(keys);
 		SE::Update();
 
+		// フェードの更新
+		Fade::Update();
+
+		// フェード中はキー入力を無効化
+		if (Fade::IsActive()) {
+			memset(keys, 0, sizeof(keys));
+			memset(preKeys, 0, sizeof(preKeys));
+		}
+
 		switch (scene) {
 		case Scene::Title:
 
@@ -281,7 +291,7 @@ SE::Initialize();
 			screen.Update(keys, preKeys);
 			screen.Draw();
 
-			if (screen.IsDecided()) {
+			if (screen.IsDecided() && !Fade::IsActive()) {
 
 				// 終了が選択されている場合
 				if (screen.IsExitSelected()) {
@@ -294,15 +304,18 @@ SE::Initialize();
 				}
 
 				// スタートが選択されている場合
-				StartTutorial(
-					map,
-					player,
-					enemies,
-					kMaxEnemies,
-					tutorialStage
-				);
+				Fade::Start([&]() {
 
-				scene = Scene::Tutorial;
+					StartTutorial(
+						map,
+						player,
+						enemies,
+						kMaxEnemies,
+						tutorialStage
+					);
+
+					scene = Scene::Tutorial;
+				});
 			}
 
 			break;
@@ -319,10 +332,23 @@ SE::Initialize();
 			map.Update();
 
 			// R キーでチュートリアルをスキップして本編へ移行
-			if (keys[DIK_R] != 0 && preKeys[DIK_R] == 0) {
-				StartMainPlay(map, player, boss, enemies, spawnedEnemyPhase, previousShiftCount);
-				scene = Scene::Play;
-				break;
+			if (!Fade::IsActive() &&
+				keys[DIK_R] != 0 &&
+				preKeys[DIK_R] == 0) {
+
+				Fade::Start([&]() {
+
+					StartMainPlay(
+						map,
+						player,
+						boss,
+						enemies,
+						spawnedEnemyPhase,
+						previousShiftCount
+					);
+
+					scene = Scene::Play;
+					});
 			}
 
 			// '3' タイルに触れるかビームを当てたら次のマップへ進む
@@ -345,15 +371,39 @@ SE::Initialize();
 				Novice::ScreenPrintf(80, 70, "R : SKIP TO MAIN GAME");
 			}
 
-			if (advanceTriggered) {
+			if (advanceTriggered && !Fade::IsActive()) {
+
 				SE::Play(SE::StageAdvance);
-				if (tutorialStage == 1) {
-					tutorialStage = 2;
-					LoadTutorialStage(map, player, enemies, kMaxEnemies, tutorialStage);
-				} else {
-					StartMainPlay(map, player, boss, enemies, spawnedEnemyPhase, previousShiftCount);
-					scene = Scene::Play;
-				}
+
+				Fade::Start([&]() {
+
+					if (tutorialStage == 1) {
+
+						tutorialStage = 2;
+
+						LoadTutorialStage(
+							map,
+							player,
+							enemies,
+							kMaxEnemies,
+							tutorialStage
+						);
+					}
+
+					else {
+
+						StartMainPlay(
+							map,
+							player,
+							boss,
+							enemies,
+							spawnedEnemyPhase,
+							previousShiftCount
+						);
+
+						scene = Scene::Play;
+					}
+				});
 			}
 			break;
 		}
@@ -648,37 +698,40 @@ SE::Initialize();
 				screen.DrawGameOver();
 
 				// 選択肢が決定された
-				if (screen.IsDecided()) {
+				if (screen.IsDecided() && !Fade::IsActive()) {
 
-					isGameOverStarted = false;
-					isDeathSlowStarted = false;
+					Fade::Start([&]() {
 
-					ScreenShake::Initialize();
-					DeathSlow::Initialize();
+						isGameOverStarted = false;
+						isDeathSlowStarted = false;
 
-					// 再挑戦
-					if (screen.GetResultChoice() ==
-						GameScreen::ResultChoice::Retry) {
+						ScreenShake::Initialize();
+						DeathSlow::Initialize();
 
-						StartMainPlay(
-							map,
-							player,
-							boss,
-							enemies,
-							spawnedEnemyPhase,
-							previousShiftCount
-						);
+						// 再挑戦
+						if (screen.GetResultChoice() ==
+							GameScreen::ResultChoice::Retry) {
 
-						scene = Scene::Play;
-					}
+							StartMainPlay(
+								map,
+								player,
+								boss,
+								enemies,
+								spawnedEnemyPhase,
+								previousShiftCount
+							);
 
-					// タイトルへ戻る
-					else {
+							scene = Scene::Play;
+						}
 
-						screen.Start(GameScreen::Type::Title);
+						// タイトルへ戻る
+						else {
 
-						scene = Scene::Title;
-					}
+							screen.Start(GameScreen::Type::Title);
+
+							scene = Scene::Title;
+						}
+						});
 				}
 			}
 
@@ -690,42 +743,45 @@ SE::Initialize();
 				screen.DrawGameClear();
 
 				// 選択肢が決定された
-				if (screen.IsDecided()) {
+				if (screen.IsDecided() && !Fade::IsActive()) {
 
-					// 各演出の状態をリセット
-					isClearStarted = false;
-					isClearResultStarted = false;
-					isGameOverStarted = false;
-					isDeathSlowStarted = false;
+					Fade::Start([&]() {
 
-					// 各機能を初期化
-					ClearEffect::Initialize();
-					DeathSlow::Initialize();
-					ScreenShake::Initialize();
+						// 各演出の状態をリセット
+						isClearStarted = false;
+						isClearResultStarted = false;
+						isGameOverStarted = false;
+						isDeathSlowStarted = false;
 
-					// 再挑戦
-					if (screen.GetResultChoice() ==
-						GameScreen::ResultChoice::Retry) {
+						// 各機能を初期化
+						ClearEffect::Initialize();
+						DeathSlow::Initialize();
+						ScreenShake::Initialize();
 
-						StartMainPlay(
-							map,
-							player,
-							boss,
-							enemies,
-							spawnedEnemyPhase,
-							previousShiftCount
-						);
+						// 再挑戦
+						if (screen.GetResultChoice() ==
+							GameScreen::ResultChoice::Retry) {
 
-						scene = Scene::Play;
-					}
+							StartMainPlay(
+								map,
+								player,
+								boss,
+								enemies,
+								spawnedEnemyPhase,
+								previousShiftCount
+							);
 
-					// タイトルへ戻る
-					else {
+							scene = Scene::Play;
+						}
 
-						screen.Start(GameScreen::Type::Title);
+						// タイトルへ戻る
+						else {
 
-						scene = Scene::Title;
-					}
+							screen.Start(GameScreen::Type::Title);
+
+							scene = Scene::Title;
+						}
+						});
 				}
 			}
 
@@ -746,6 +802,9 @@ SE::Initialize();
 			}
 			break;
 					}
+
+					// フェードを画面の最前面に描画
+					Fade::Draw();
 
 					Novice::EndFrame();
 					if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) {
