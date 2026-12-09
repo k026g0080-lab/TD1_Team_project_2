@@ -9,7 +9,7 @@
 namespace SE {
 
 	// 音声ファイルを置くフォルダ
-	inline const char* const kFolder = "./NoviceResources/Resources/";
+	inline const char* const kFolder = "./Resources/";
 
 	enum Id {
 		// ---- プレイヤー ----

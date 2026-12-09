@@ -163,5 +163,5 @@ private:
 	void UpdateResult(const char* keys, const char* preKeys);
 
 	void DrawTitle() const;
-	void DrawResult(int texture, const char* temporaryTitle, unsigned int backgroundColor) const;
+	void DrawResult(int texture) const;
 };

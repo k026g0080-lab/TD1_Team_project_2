@@ -31,7 +31,7 @@ namespace HitEffect {
 
         if (texture < 0) {
             texture = Novice::LoadTexture(
-                "./NoviceResources/Resources/HitEffect.png"
+                "./Resources/HitEffect.png"
             );
         }
 
@@ -193,7 +193,7 @@ namespace DeathEffect {
 
         if (texture < 0) {
             texture = Novice::LoadTexture(
-                "./NoviceResources/Resources/DeathEffect.png"
+                "./Resources/DeathEffect.png"
             );
         }
 
@@ -333,13 +333,13 @@ namespace SmokeEffect {
 
         if (textures[0] < 0) {
             textures[0] = Novice::LoadTexture(
-                "./NoviceResources/Resources/SmokeSmall.png"
+                "./Resources/SmokeSmall.png"
             );
         }
 
         if (textures[1] < 0) {
             textures[1] = Novice::LoadTexture(
-                "./NoviceResources/Resources/SmokeLarge.png"
+                "./Resources/SmokeLarge.png"
             );
         }
 

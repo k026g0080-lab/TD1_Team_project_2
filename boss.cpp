@@ -269,91 +269,91 @@ void Boss::Initialize() {
 	// ボスの画像を読み込む
 	if (bossTexture_ < 0) {
 		bossTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/bossIdle.png"
+			"./Resources/bossIdle.png"
 		);
 	}
 
 	// ダウン開始画像
 	if (downStartTexture_ < 0) {
 		downStartTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/BossDownStart.png"
+			"./Resources/BossDownStart.png"
 		);
 	}
 
 	// ダウン中画像
 	if (downLoopTexture_ < 0) {
 		downLoopTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/BossDownLoop.png"
+			"./Resources/BossDownLoop.png"
 		);
 	}
 
 	// バリア画像
 	if (barrierTexture_ < 0) {
 		barrierTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/BossBarrier.png"
+			"./Resources/BossBarrier.png"
 		);
 	}
 
 	// ビーム発射時
 	if (beamStartTexture_ < 0) {
 		beamStartTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/BossBeamStart.png");
+			"./Resources/BossBeamStart.png");
 	}
 
 	// ビーム発射中
 	if (beamLoopTexture_ < 0) {
 		beamLoopTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/BossBeamLoop.png");
+			"./Resources/BossBeamLoop.png");
 	}
 
 	// 弱点
 	if (weakPointTexture_ < 0) {
 		weakPointTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/BossWeakPoint.png");
+			"./Resources/BossWeakPoint.png");
 	}
 
 	// ボス弾
 	if (bossBulletTexture_ < 0) {
 		bossBulletTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/BossBullet.png");
+			"./Resources/BossBullet.png");
 	}
 
 	// 棘の予告画像
 	if (spikeWarningTexture_ < 0) {
 		spikeWarningTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/BossSpikeWarning.png"
+			"./Resources/BossSpikeWarning.png"
 		);
 	}
 
 	// ビームの予告画像
 	if (beamWarningTexture_ < 0) {
 		beamWarningTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/BossBeamWarning.png"
+			"./Resources/BossBeamWarning.png"
 		);
 	}
 
 	hpBar_.Initialize(
-		"./NoviceResources/Resources/BossHPFrame.png",
-		"./NoviceResources/Resources/BossHPGauge.png",
-		"./NoviceResources/Resources/BossHPBack.png",
+		"./Resources/BossHPFrame.png",
+		"./Resources/BossHPGauge.png",
+		"./Resources/BossHPBack.png",
 		800
 	);
 
 	bossWhiteTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/BossWhite.png"
+		"./Resources/BossWhite.png"
 	);
 
 	downStartWhiteTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/BossDownStartWhite.png"
+		"./Resources/BossDownStartWhite.png"
 	);
 
 	downLoopWhiteTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/BossDownLoopWhite.png"
+		"./Resources/BossDownLoopWhite.png"
 	);
 
-	if (spikeTexture_ < 0) spikeTexture_ = Novice::LoadTexture("./NoviceResources/Resources/BossSpike.png");
-	if (bombTexture_ < 0) bombTexture_ = Novice::LoadTexture("./NoviceResources/Resources/BossBomb.png");
-	if (hazardSmokeTexture_ < 0) hazardSmokeTexture_ = Novice::LoadTexture("./NoviceResources/Resources/SmokeLarge.png");
+	if (spikeTexture_ < 0) spikeTexture_ = Novice::LoadTexture("./Resources/BossSpike.png");
+	if (bombTexture_ < 0) bombTexture_ = Novice::LoadTexture("./Resources/BossBomb.png");
+	if (hazardSmokeTexture_ < 0) hazardSmokeTexture_ = Novice::LoadTexture("./Resources/SmokeLarge.png");
 
 	// バリアの透明度と回転角度を初期化
 	barrierAlpha_ = 0.0f;
@@ -1695,34 +1695,17 @@ void Boss::Draw() {
 			ScreenShake::DrawBox(weakBarX - 2, weakBarY - 2, weakBarW + 4, weakBarH + 4, 0.0f, BLACK, kFillModeSolid);
 			ScreenShake::DrawBox(weakBarX, weakBarY, curWeakW, weakBarH, 0.0f, 0xFFAA00FF, kFillModeSolid);
 		}
-
-		Novice::ScreenPrintf(
-			680,
-			74,
-			"WEAKNESSES REMAINING: %d / %d (HP %d%% STAGE)",
-			GetRemainingWeakCount(),
-			weakSpotCount_,
-			(barrierPhase_ == 1) ? 75 : (barrierPhase_ == 2) ? 50 : 25
-		);
 	}
 
 	// ボスHPバー
 	int barX = 560;
 	int barY = 40;
-	int barHeight = 28;
 
 	hpBar_.Draw(
 		barX,
 		barY,
 		hasBarrier_
 	);
-
-	Novice::ScreenPrintf(barX, barY + barHeight + 8, "BOSS PHASE: %d (HP %d / %d)", hpPhase_ + 1, hp_, maxHp_);
-
-	if (stunTimer_ > 0 || state_ == State::Stun) {
-		float remainSec = static_cast<float>(stunTimer_) / 60.0f;
-		Novice::ScreenPrintf(barX, barY + barHeight + 28, "STUNNED! DMG x1.3 (%.1fs)", remainSec);
-	}
 }
 // ============================================================
 // ここから攻撃パターン

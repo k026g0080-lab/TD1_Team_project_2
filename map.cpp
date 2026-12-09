@@ -245,52 +245,52 @@ void Map::Initialize() {
 	// 壁の背景画像
 	if (backgroundTexture_ < 0) {
 		backgroundTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/MapBackGround.png"
+			"./Resources/MapBackGround.png"
 		);
 	}
 
 	// 床の背景画像
 	if (floorTexture_ < 0) {
 		floorTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/MapFloor.png"
+			"./Resources/MapFloor.png"
 		);
 	}
 
 	// 通常フェーズの壁画像
 	if (phaseWallTextures_[0] < 0) {
 		phaseWallTextures_[0] = Novice::LoadTexture(
-			"./NoviceResources/Resources/MapPhase0.png");
+			"./Resources/MapPhase0.png");
 
 		phaseWallTextures_[1] = Novice::LoadTexture(
-			"./NoviceResources/Resources/MapPhase1.png");
+			"./Resources/MapPhase1.png");
 
 		phaseWallTextures_[2] = Novice::LoadTexture(
-			"./NoviceResources/Resources/MapPhase2.png");
+			"./Resources/MapPhase2.png");
 
 		phaseWallTextures_[3] = Novice::LoadTexture(
-			"./NoviceResources/Resources/MapPhase3.png");
+			"./Resources/MapPhase3.png");
 	}
 
 	// 弱点出現フェーズの壁画像
 	if (weakWallTextures_[0] < 0) {
 		weakWallTextures_[0] = Novice::LoadTexture(
-			"./NoviceResources/Resources/MapWeak1.png");
+			"./Resources/MapWeak1.png");
 
 		weakWallTextures_[1] = Novice::LoadTexture(
-			"./NoviceResources/Resources/MapWeak2.png");
+			"./Resources/MapWeak2.png");
 
 		weakWallTextures_[2] = Novice::LoadTexture(
-			"./NoviceResources/Resources/MapWeak3.png");
+			"./Resources/MapWeak3.png");
 	}
 
 	// チュートリアル用の壁画像
 	if (tutorialWallTextures_[0] < 0) {
 
 		tutorialWallTextures_[0] = Novice::LoadTexture(
-			"./NoviceResources/Resources/TutorialWall1.png");
+			"./Resources/TutorialWall1.png");
 
 		tutorialWallTextures_[1] = Novice::LoadTexture(
-			"./NoviceResources/Resources/TutorialWall2.png");
+			"./Resources/TutorialWall2.png");
 	}
 }
 

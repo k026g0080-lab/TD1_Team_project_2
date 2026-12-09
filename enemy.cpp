@@ -66,13 +66,13 @@ void Enemy::Initialize(float x, float y, int shootDelay) {
 	// 雑魚敵の画像
 	if (enemyTexture_ < 0) {
 		enemyTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/EnemyIdle.png");
+			"./Resources/EnemyIdle.png");
 	}
 
 	// 雑魚敵弾の画像
 	if (enemyBulletTexture_ < 0) {
 		enemyBulletTexture_ = Novice::LoadTexture(
-			"./NoviceResources/Resources/EnemyBullet.png");
+			"./Resources/EnemyBullet.png");
 	}
 
 	// アニメーション初期化

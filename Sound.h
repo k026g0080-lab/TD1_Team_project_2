@@ -33,19 +33,19 @@ namespace Sound {
     inline void Initialize() {
 
         bgmHandles[0] = Novice::LoadAudio(
-            "./NoviceResources/Sounds/BGM_Title.mp3");
+            "./Resources/BGM_Title.mp3");
 
         bgmHandles[1] = Novice::LoadAudio(
-            "./NoviceResources/Sounds/BGM_Tutorial.mp3");
+            "./Resources/BGM_Tutorial.mp3");
 
         bgmHandles[2] = Novice::LoadAudio(
-            "./NoviceResources/Sounds/BGM_Boss.mp3");
+            "./Resources/BGM_Boss.mp3");
 
         bgmHandles[3] = Novice::LoadAudio(
-            "./NoviceResources/Sounds/BGM_GameClear.mp3");
+            "./Resources/BGM_GameClear.mp3");
 
         bgmHandles[4] = Novice::LoadAudio(
-            "./NoviceResources/Sounds/BGM_GameOver.mp3");
+            "./Resources/BGM_GameOver.mp3");
     }
 
     // ==========================================

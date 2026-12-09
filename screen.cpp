@@ -8,12 +8,6 @@
 namespace {
 	constexpr int kScreenWidth = 1920;
 	constexpr int kScreenHeight = 1080;
-
-	// 画像が設定されていない場合に表示する仮背景
-	void DrawTemporaryBackground(const char* title, unsigned int backgroundColor) {
-		Novice::DrawBox(0, 0, kScreenWidth, kScreenHeight, 0.0f, backgroundColor, kFillModeSolid);
-		Novice::ScreenPrintf(kScreenWidth / 2 - 120, 260, "%s", title);
-	}
 }
 
 void GameScreen::LoadResources(const char* titlePath, const char* gameClearPath, const char* gameOverPath) {
@@ -29,41 +23,41 @@ void GameScreen::LoadResources(const char* titlePath, const char* gameClearPath,
 
 	// タイトルアニメーション
 	titleTextures_[0] = Novice::LoadTexture(
-		"./NoviceResources/Resources/Title1.png"
+		"./Resources/Title1.png"
 	);
 
 	titleTextures_[1] = Novice::LoadTexture(
-		"./NoviceResources/Resources/Title2.png"
+		"./Resources/Title2.png"
 	);
 
 	// スタート
 	titleMenuTextures_[0] = Novice::LoadTexture(
-		"./NoviceResources/Resources/TitleStart.png"
+		"./Resources/TitleStart.png"
 	);
 
 	// 終了
 	titleMenuTextures_[1] = Novice::LoadTexture(
-		"./NoviceResources/Resources/TitleExit.png"
+		"./Resources/TitleExit.png"
 	);
 
 	// ゲームオーバーの文字
 	gameOverTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/GameOver.png"
+		"./Resources/GameOver.png"
 	);
 
 	// ゲームクリアの文字
 	gameClearTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/GameClear.png"
+		"./Resources/GameClear.png"
 	);
 
 	// 再挑戦
 	resultMenuTextures_[0] = Novice::LoadTexture(
-		"./NoviceResources/Resources/ResultRetry.png"
+		"./Resources/ResultRetry.png"
 	);
 
 	// タイトルへ戻る
 	resultMenuTextures_[1] = Novice::LoadTexture(
-		"./NoviceResources/Resources/ResultTitle.png"
+		"./Resources/ResultTitle.png"
 	);
 }
 
@@ -221,7 +215,7 @@ void GameScreen::Draw() const {
 		break;
 	}
 
-	DrawResult(texture, temporaryTitle, backgroundColor);
+	DrawResult(texture);
 }
 
 void GameScreen::DrawTitle() const {
@@ -275,16 +269,9 @@ void GameScreen::DrawTitle() const {
 	}
 }
 
-void GameScreen::DrawResult(int texture, const char* temporaryTitle, unsigned int backgroundColor) const {
+void GameScreen::DrawResult(int texture) const {
 	if (texture != -1) {
 		Novice::DrawSprite(0, 0, texture, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
-	} else {
-		DrawTemporaryBackground(temporaryTitle, backgroundColor);
-	}
-
-	const char* labels[2] = {
-		"RETRY",
-		"BACK TO TITLE"
 	};
 
 	const int boxWidth = 460;
@@ -302,17 +289,7 @@ void GameScreen::DrawResult(int texture, const char* temporaryTitle, unsigned in
 
 		Novice::DrawBox(boxX, y, boxWidth, boxHeight, 0.0f, boxColor, kFillModeSolid);
 		Novice::DrawBox(boxX, y, boxWidth, boxHeight, 0.0f, borderColor, kFillModeWireFrame);
-
-		Novice::ScreenPrintf(
-			boxX + 40,
-			y + 32,
-			"%s %s",
-			isSelected ? ">" : " ",
-			labels[i]
-		);
 	}
-
-	Novice::ScreenPrintf(kScreenWidth / 2 - 220, 800, "W/S or UP/DOWN : SELECT   SPACE/ENTER : DECIDE");
 }
 
 // ==========================================

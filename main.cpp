@@ -17,7 +17,7 @@
 #include <cstring>
 #include <ctime>
 
-const char kWindowTitle[] = "跳射軌道";
+const char kWindowTitle[] = "1227_跳射軌道";
 const int kMaxEnemies = 8;
 // 弱点フェーズごとの雑魚敵の数（0:なし, 1:HP75%, 2:HP50%, 3:HP25%）
 const int kEnemyCountByPhase[4] = { 0, 3, 5, 8 };
@@ -362,14 +362,6 @@ SE::Initialize();
 			Effect::Draw();
 
 			player.DrawMousePointer();
-
-			if (tutorialStage == 1) {
-				Novice::ScreenPrintf(80, 40, "[TUTORIAL 1/2] Touch or Shoot '3' to Go to Stage 2");
-				Novice::ScreenPrintf(80, 70, "R : SKIP TO MAIN GAME");
-			} else {
-				Novice::ScreenPrintf(80, 40, "[TUTORIAL 2/2] Touch or Shoot '3' to Start Main Game");
-				Novice::ScreenPrintf(80, 70, "R : SKIP TO MAIN GAME");
-			}
 
 			if (advanceTriggered && !Fade::IsActive()) {
 

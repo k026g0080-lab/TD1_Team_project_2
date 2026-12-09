@@ -43,61 +43,61 @@ void Player::Initialize() {
 	invincibleTimer_ = 0;
 
 	beamTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/playerBeam.png"
+		"./Resources/playerBeam.png"
 	);
 
 	// プレイヤー画像の読み込み
 	idleTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/playerIdle.png"
+		"./Resources/playerIdle.png"
 	);
 
 	runTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/playerRun.png"
+		"./Resources/playerRun.png"
 	);
 
 	backTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/playerBack.png"
+		"./Resources/playerBack.png"
 	);
 
 	jumpTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/playerJump.png"
+		"./Resources/playerJump.png"
 	);
 
 	// 壁張り付き画像
 	wallTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/playerWall.png"
+		"./Resources/playerWall.png"
 	);
 
 	// マウスポインター画像
 	mousePointerTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/MousePointer.png"
+		"./Resources/MousePointer.png"
 	);
 
 	// 腕画像の読み込み
 	armTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/playerArm.png"
+		"./Resources/playerArm.png"
 	);
 
 	// 発砲時の腕画像
 	armShotTexture_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/playerArmShot.png"
+		"./Resources/playerArmShot.png"
 	);
 
 	hpBar_.Initialize(
-		"./NoviceResources/Resources/PlayerHPFrame.png",
-		"./NoviceResources/Resources/PlayerHPGauge.png",
-		"./NoviceResources/Resources/PlayerHPBack.png",
+		"./Resources/PlayerHPFrame.png",
+		"./Resources/PlayerHPGauge.png",
+		"./Resources/PlayerHPBack.png",
 		300,
 		28
 	);
 
 	// 死亡時の画像
 	downTexture1_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/PlayerDown1.png"
+		"./Resources/PlayerDown1.png"
 	);
 
 	downTexture2_ = Novice::LoadTexture(
-		"./NoviceResources/Resources/PlayerDown2.png"
+		"./Resources/PlayerDown2.png"
 	);
 
 	armShotTimer_ = 0;
